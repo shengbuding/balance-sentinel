@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.LocaleList
 import android.text.TextUtils
+import android.view.View
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.balancesentinel.app.R
@@ -12,6 +14,8 @@ import com.balancesentinel.app.data.api.PERCENTAGE_CURRENCY
 import com.balancesentinel.app.data.api.QuotaPeriodSnapshot
 import com.balancesentinel.app.data.api.QuotaSnapshot
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -207,6 +211,68 @@ class WidgetRenderingTest {
         assertTrue(title.isFocusableInTouchMode)
         assertEquals(1, title.maxLines)
         assertEquals(TextUtils.TruncateAt.MARQUEE, title.ellipsize)
+    }
+
+    @Test
+    fun `compact stale status keeps the whole amount row for the balance`() {
+        val now = 1_800_000_100_000L
+        val state = WidgetViewState.Stale(
+            selection = WidgetSelection("account-1", "USD", "A6api"),
+            balance = AggregatedBalance(
+                totalBalance = "0.00",
+                currency = "USD",
+                isAvailable = false,
+                grantedBalance = "0",
+                toppedUpBalance = "0",
+                accountCount = 1,
+                lastUpdated = now - 4 * 60 * 60 * 1000L
+            ),
+            refreshState = null
+        )
+
+        for (layoutRes in listOf(
+            R.layout.widget_balance_compact,
+            R.layout.widget_balance_compact_dark
+        )) {
+            val (remoteViews, _) = WidgetRemoteViewsRenderer.render(
+                context,
+                layoutRes,
+                state,
+                expanded = false,
+                now = now
+            )
+            val root = remoteViews.apply(context, FrameLayout(context))
+            val balance = root.findViewById<TextView>(R.id.widget_balance)
+            val status = root.findViewById<TextView>(R.id.widget_status)
+            val refreshTime = root.findViewById<TextView>(R.id.widget_refresh_time)
+            val amountRow = balance.parent as LinearLayout
+            val metadataRow = status.parent as LinearLayout
+
+            assertEquals(context.getString(R.string.widget_state_stale_status), status.text.toString())
+            assertNotSame(
+                "the stale label must not share the amount row: it used to ellipsize \$0.00 into \$0...",
+                amountRow,
+                metadataRow
+            )
+            assertSame(
+                "the stale label belongs on the refresh-time metadata row",
+                refreshTime.parent,
+                metadataRow
+            )
+            assertEquals("the amount row must be left to the balance alone", 1, amountRow.childCount)
+
+            val density = context.resources.displayMetrics.density
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec((110 * density).toInt(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec((110 * density).toInt(), View.MeasureSpec.EXACTLY)
+            )
+            root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+            assertEquals(
+                "the balance must span the whole row instead of yielding width to the status label",
+                amountRow.width,
+                balance.width
+            )
+        }
     }
 
     private fun localizedContext(languageTag: String): Context {
