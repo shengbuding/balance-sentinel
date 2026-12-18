@@ -6,6 +6,7 @@ import com.balancesentinel.app.data.debug.DebugCapturePolicy
 import com.balancesentinel.app.data.model.AccountInfo
 import com.balancesentinel.app.data.network.NetworkResponseException
 import com.balancesentinel.app.data.refresh.RefreshFailure
+import com.balancesentinel.app.data.refresh.webPageResponse
 import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -24,6 +25,7 @@ import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -162,6 +164,49 @@ class UsageScriptSecurityTest {
         }
         assertEquals(503, networkFailureCause.statusCode)
         assertEquals("script-service-secret", networkFailureCause.limitedBody)
+    }
+
+    // Mutation caught: 接口返回 HTML 跳转/验证页时只报英文「Script network request failed」，
+    // 用户不知道是接口地址失效还是被拦截 —— 网页判定必须随失败一起带出去。
+    @Test
+    fun `html page instead of json is recorded as a web page response`() = runBlocking {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/html; charset=utf-8")
+                .setBody("<html><body><script>window.location.reload()</script></body></html>")
+        )
+
+        val result = execute(
+            requestUrl = "https://api.example.com/balance",
+            baseUrl = "https://api.example.com/v1"
+        )
+
+        assertTrue(result is ScriptExecutionResult.Failure)
+        val failure = (result as ScriptExecutionResult.Failure).failure
+        assertTrue(failure is RefreshFailure.NetworkFailure)
+        assertTrue(failure.webPageResponse())
+    }
+
+    // Mutation caught: 把被拒绝的 text/plain 也当成网页，误导用户去检查接口地址。
+    @Test
+    fun `non html rejected content type stays an ordinary network failure`() = runBlocking {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/plain; charset=utf-8")
+                .setBody("service temporarily unavailable")
+        )
+
+        val result = execute(
+            requestUrl = "https://api.example.com/balance",
+            baseUrl = "https://api.example.com/v1"
+        )
+
+        assertTrue(result is ScriptExecutionResult.Failure)
+        val failure = (result as ScriptExecutionResult.Failure).failure
+        assertTrue(failure is RefreshFailure.NetworkFailure)
+        assertFalse(failure.webPageResponse())
     }
 
     @Test(timeout = 8_000)

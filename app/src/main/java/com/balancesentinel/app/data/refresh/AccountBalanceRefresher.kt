@@ -88,6 +88,13 @@ class AccountBalanceRefresher(
             // TLS 层失败要单独留痕：它和「网络不好」是两回事，用户看提示时必须能分清。
             if (error.tlsFailure) {
                 RefreshFailure.NetworkFailure(TLS_FAILURE_MESSAGE, retryable = true)
+            } else if (error.webPageResponse) {
+                // 对端把网页当成了 JSON 返回：卡片要说清楚，而不是只给一句英文网络错误。
+                RefreshFailure.NetworkFailure(
+                    message = "Network request failed",
+                    retryable = true,
+                    webPageResponse = true
+                )
             } else {
                 RefreshFailure.NetworkFailure("Network request failed", retryable = true)
             }

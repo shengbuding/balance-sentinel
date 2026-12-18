@@ -239,6 +239,29 @@ class BalanceQueryServiceTest {
         }
     }
 
+    // Mutation caught: 内置供应商收到网页（HTML）时只报普通网络错误，界面无法给出中文说明。
+    @Test
+    fun `html page balance response is flagged as a web page`() = runTest {
+        val server = MockWebServer().also { it.start() }
+        try {
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "text/html; charset=utf-8")
+                    .setBody("<html><body><script>window.location.reload()</script></body></html>")
+            )
+            val service = BalanceQueryService(OkHttpClient(), endpointOverride(server))
+            val result = service.queryBalance(config(ProviderType.CUSTOM, "https://api.stepfun.com/v1"))
+
+            assertTrue(result is ProviderResult.Failure)
+            val error = (result as ProviderResult.Failure).error
+            assertTrue(error is ProviderError.NetworkError)
+            assertTrue((error as ProviderError.NetworkError).webPageResponse)
+        } finally {
+            server.shutdown()
+        }
+    }
+
     @Test
     fun `non OkHttp factories fail closed instead of bypassing the encoded budget`() = runTest {
         val server = MockWebServer().also { it.start() }
