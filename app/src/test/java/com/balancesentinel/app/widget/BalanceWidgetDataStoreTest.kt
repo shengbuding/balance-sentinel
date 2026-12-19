@@ -418,6 +418,25 @@ class BalanceWidgetDataStoreTest {
         assertEquals("SUBSCRIPTION_EXPIRED", snapshot.failures.single().kind)
     }
 
+    // Mutation caught: 把「接口返回网页」的判定只放在内存，重启后卡片又回落到英文原文。
+    @Test
+    fun `stale failure keeps the web page verdict it was recorded with`() {
+        BalanceWidgetDataStore.saveAccountBalance(
+            context, "acc1", "My Account", "100.50", "CNY", true, "50.00", "20.00"
+        )
+        BalanceWidgetDataStore.markAccountStale(
+            context,
+            "acc1",
+            "Script network request failed",
+            webPageResponse = true
+        )
+
+        val snapshot = BalanceWidgetDataStore.getSnapshot(context)
+        assertTrue(snapshot.failures.single().webPageResponse)
+        assertTrue(snapshot.balances.single().webPageResponse)
+        assertTrue(snapshot.balances.single().stale)
+    }
+
     // Mutation caught: an older snapshot without the new field failing to decode. The field is
     // additive, so pre-upgrade caches must keep loading.
     @Test
@@ -438,6 +457,8 @@ class BalanceWidgetDataStoreTest {
 
         assertNull(snapshot.failures.single().kind)
         assertNull(snapshot.balances.single().staleKind)
+        assertFalse(snapshot.failures.single().webPageResponse)
+        assertFalse(snapshot.balances.single().webPageResponse)
         assertEquals("12.00", snapshot.balances.single().totalBalance)
     }
 

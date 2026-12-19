@@ -1,5 +1,6 @@
 package com.balancesentinel.app.data.api
 
+import com.balancesentinel.app.data.network.isWebPageResponse
 import javax.net.ssl.SSLException
 
 private fun hasSslFailure(error: Throwable): Boolean {
@@ -61,7 +62,12 @@ sealed class ProviderError(
          * 都会走到这里；普通超时和 DNS 失败不会。用户报「开了 VPN 就刷不出来」时，
          * 这是唯一能把这几种原因和「网络不好」区分开的信号。
          */
-        val tlsFailure: Boolean = hasSslFailure(cause)
+        val tlsFailure: Boolean = hasSslFailure(cause),
+        /**
+         * 对端用网页（HTML）替代了 JSON。自定义脚本与内置供应商都会遇到：通常是登录页、
+         * 风控跳转页或已失效的接口地址。界面据此给出中文说明，而不是抛一句英文的错误。
+         */
+        val webPageResponse: Boolean = cause.isWebPageResponse()
     ) : ProviderError(
         provider,
         message = if (hasSslFailure(cause)) {

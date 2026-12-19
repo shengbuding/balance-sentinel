@@ -275,7 +275,9 @@ object BalanceWidgetDataStore {
         context: Context,
         accountId: String,
         reason: String,
-        authFailureKind: String? = null
+        authFailureKind: String? = null,
+        /** 失败原因是对端返回了 HTML 网页而不是 JSON；以便重启后首页仍能说中文。 */
+        webPageResponse: Boolean = false
     ) {
         synchronized(STORE_LOCK) {
             val prefs = getPrefs(context)
@@ -285,7 +287,8 @@ object BalanceWidgetDataStore {
                     balance.copy(
                         stale = true,
                         staleReason = reason,
-                        staleKind = authFailureKind
+                        staleKind = authFailureKind,
+                        webPageResponse = webPageResponse
                     )
                 } else {
                     balance
@@ -296,7 +299,8 @@ object BalanceWidgetDataStore {
                 accountId = accountId,
                 reason = reason,
                 failedAt = System.currentTimeMillis(),
-                kind = authFailureKind
+                kind = authFailureKind,
+                webPageResponse = webPageResponse
             )
             check(prefs.edit().putString(KEY_BALANCES, json.encodeToString(projected))
                 .putFailures(failures)
@@ -329,6 +333,8 @@ data class AccountBalance(
      * cached payload stays readable when an older build or a new enum case is involved.
      */
     val staleKind: String? = null,
+    /** 失败原因是接口返回了网页（HTML）而不是 JSON；重启后首页仍按此给中文提示。 */
+    val webPageResponse: Boolean = false,
     val displayFields: Map<String, String> = emptyMap(),
     val quota: com.balancesentinel.app.data.api.QuotaSnapshot? = null
 )
@@ -339,7 +345,9 @@ data class AccountBalanceFailure(
     val reason: String,
     val failedAt: Long,
     /** [AuthenticationFailureKind] name when the failure was an authentication rejection. */
-    val kind: String? = null
+    val kind: String? = null,
+    /** 失败原因是接口返回了网页（HTML）而不是 JSON。 */
+    val webPageResponse: Boolean = false
 )
 
 data class BalanceCacheSnapshot(

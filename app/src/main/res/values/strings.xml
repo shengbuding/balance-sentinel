@@ -31,6 +31,8 @@
     <string name="home_query_failed">查询失败</string>
     <string name="home_query_failed_subscription_expired">订阅已到期</string>
     <string name="home_query_failed_subscription_expired_hint">API Key 仍然有效，续订后会自动恢复刷新</string>
+    <string name="home_query_failed_web_page">接口返回了网页，不是余额数据</string>
+    <string name="home_query_failed_web_page_hint">多半是登录页、验证页或跳转页拦截了请求；检查账户的接口地址，或稍后再试</string>
     <string name="home_status_available">可用</string>
     <string name="home_status_insufficient">余额不足</string>
     <string name="home_service_starting">启动中…</string>

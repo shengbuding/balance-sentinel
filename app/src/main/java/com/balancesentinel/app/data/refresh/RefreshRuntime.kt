@@ -39,7 +39,8 @@ object RefreshRuntime {
                     context = appContext,
                     accountId = accountId,
                     reason = failure.message,
-                    authFailureKind = failure.authenticationKind()?.name
+                    authFailureKind = failure.authenticationKind()?.name,
+                    webPageResponse = failure.webPageResponse()
                 )
             }
         }

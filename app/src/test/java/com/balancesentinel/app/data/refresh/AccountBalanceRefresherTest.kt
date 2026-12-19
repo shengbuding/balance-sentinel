@@ -9,6 +9,7 @@ import com.balancesentinel.app.data.api.ProviderType
 import com.balancesentinel.app.data.api.UnifiedBalance
 import com.balancesentinel.app.data.api.balance.ScriptExecutionException
 import com.balancesentinel.app.data.model.AccountInfo
+import com.balancesentinel.app.data.network.NetworkResponseException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -242,6 +243,79 @@ class AccountBalanceRefresherTest {
         ) as BalanceFetchResult.Failure
 
         assertTrue(result.failure is RefreshFailure.ScriptTimeout)
+    }
+
+    // Mutation caught: 把「接口返回 HTML 网页」当成普通网络失败，用户只看到英文原文。
+    @Test
+    fun `html page response keeps its verdict through the provider boundary`() = runTest {
+        val htmlPage = NetworkResponseException(
+            reason = NetworkResponseException.Reason.CONTENT_TYPE,
+            endpoint = "script-response",
+            responseContentType = "text/html; charset=utf-8"
+        )
+        val refresher = AccountBalanceRefresher(
+            providerResolver = BalanceProviderResolver {
+                RecordingProvider(
+                    ProviderResult.Failure(ProviderError.NetworkError(ProviderType.CUSTOM, htmlPage))
+                )
+            }
+        )
+
+        val result = refresher.fetch(account()) as BalanceFetchResult.Failure
+        assertTrue(result.failure is RefreshFailure.NetworkFailure)
+        assertTrue(result.failure.webPageResponse())
+
+        // 纯文本被拒绝不算网页：保持普通网络失败，不误导用户去查接口地址。
+        val plainText = AccountBalanceRefresher(
+            providerResolver = BalanceProviderResolver {
+                RecordingProvider(
+                    ProviderResult.Failure(
+                        ProviderError.NetworkError(
+                            ProviderType.CUSTOM,
+                            NetworkResponseException(
+                                reason = NetworkResponseException.Reason.CONTENT_TYPE,
+                                endpoint = "script-response",
+                                responseContentType = "text/plain; charset=utf-8"
+                            )
+                        )
+                    )
+                )
+            }
+        ).fetch(account()) as BalanceFetchResult.Failure
+        assertFalse(plainText.failure.webPageResponse())
+    }
+
+    // Mutation caught: 自定义脚本的网页判定在 provider 边界被抹掉。
+    @Test
+    fun `html page verdict survives the typed script failure boundary`() = runTest {
+        val provider = RecordingProvider(
+            ProviderResult.Failure(
+                ProviderError.InvalidResponseError(
+                    provider = ProviderType.CUSTOM,
+                    message = "Custom script execution failed",
+                    cause = ScriptExecutionException(
+                        RefreshFailure.NetworkFailure(
+                            message = "Script network request failed",
+                            webPageResponse = true
+                        )
+                    )
+                )
+            )
+        )
+        val refresher = AccountBalanceRefresher(
+            providerResolver = BalanceProviderResolver { provider }
+        )
+
+        val result = refresher.fetch(
+            account(
+                providerType = ProviderType.CUSTOM,
+                usageScript = "configured script",
+                extraSettings = mapOf("baseUrl" to "https://api.example.com")
+            )
+        ) as BalanceFetchResult.Failure
+
+        assertTrue(result.failure is RefreshFailure.NetworkFailure)
+        assertTrue(result.failure.webPageResponse())
     }
 
     // Mutation caught: committing NaN or infinity as a valid monetary balance.

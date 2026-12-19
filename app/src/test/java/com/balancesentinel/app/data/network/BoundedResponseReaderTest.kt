@@ -13,6 +13,7 @@ import okio.buffer
 import okio.source
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -115,6 +116,27 @@ class BoundedResponseReaderTest {
         assertThrows(NetworkResponseException::class.java) {
             BoundedResponseReader.readText(body, 128L, "application/json")
         }
+    }
+
+    // Mutation caught: 把 HTML 内容类型当成普通拒绝，导致界面无法区分「返回了网页」和网络故障。
+    @Test
+    fun `html rejection is identified as a web page response while other rejections are not`() {
+        fun rejected(contentType: String): Throwable {
+            val body = TrackingBody(
+                bytes = "<html>not json</html>".toByteArray(),
+                declaredLength = 21L,
+                opened = AtomicBoolean(false),
+                closed = AtomicBoolean(false),
+                contentType = contentType
+            )
+            return assertThrows(NetworkResponseException::class.java) {
+                BoundedResponseReader.readText(body, 128L, "application/json")
+            }
+        }
+
+        assertTrue(rejected("text/html; charset=utf-8").isWebPageResponse())
+        assertTrue(rejected("application/xhtml+xml").isWebPageResponse())
+        assertFalse(rejected("text/plain; charset=utf-8").isWebPageResponse())
     }
 
     @Test

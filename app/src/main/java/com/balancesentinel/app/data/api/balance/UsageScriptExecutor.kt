@@ -12,6 +12,7 @@ import com.balancesentinel.app.data.network.EncodedResponseLimitInterceptor
 import com.balancesentinel.app.data.network.NetworkResponseException
 import com.balancesentinel.app.data.network.ResponseBudget
 import com.balancesentinel.app.data.network.executeCancellable
+import com.balancesentinel.app.data.network.isWebPageResponse
 import com.balancesentinel.app.data.network.originalCancellation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -783,7 +784,13 @@ object UsageScriptExecutor {
     private fun failure(failure: RefreshFailure) = ScriptExecutionResult.Failure(failure)
 
     private fun networkFailure(cause: Throwable? = null) = HttpFetchResult.Failure(
-        failure(RefreshFailure.NetworkFailure("Script network request failed", cause = cause))
+        failure(
+            RefreshFailure.NetworkFailure(
+                message = "Script network request failed",
+                cause = cause,
+                webPageResponse = cause?.isWebPageResponse() == true
+            )
+        )
     )
 
     private sealed interface HttpFetchResult {
