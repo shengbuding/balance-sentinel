@@ -57,5 +57,15 @@ data class BalanceRecordEntity(
     @ColumnInfo(name = "migration_operation_id", defaultValue = "NULL")
     val migrationOperationId: String? = null,
     @ColumnInfo(name = "migration_source_ordinal", defaultValue = "NULL")
-    val migrationSourceOrdinal: Int? = null
+    val migrationSourceOrdinal: Int? = null,
+    /** 折算前的源金额（仅重定基账户有值），用于按原币计算充值/消耗。 */
+    @ColumnInfo(name = "source_amount", defaultValue = "NULL")
+    val sourceAmount: Double? = null,
+    @ColumnInfo(name = "source_currency", defaultValue = "NULL")
+    val sourceCurrency: String? = null,
+    /** 折算所用汇率（1 source = fxRate target）与业务日期。 */
+    @ColumnInfo(name = "fx_rate", defaultValue = "NULL")
+    val fxRate: Double? = null,
+    @ColumnInfo(name = "fx_date", defaultValue = "NULL")
+    val fxDate: String? = null
 )
