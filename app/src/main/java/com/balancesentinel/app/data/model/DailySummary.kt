@@ -12,7 +12,13 @@ data class RawRecord(
     val currency: String,
     val totalBalance: Float,
     val grantedBalance: Float,
-    val toppedUpBalance: Float
+    val toppedUpBalance: Float,
+    /** 折算前的原币金额；未折算时为 null。 */
+    val sourceAmount: Float? = null,
+    val sourceCurrency: String? = null,
+    /** 折算所用 USD/CNY 汇率；未折算时为 null。 */
+    val fxRate: Double? = null,
+    val fxDate: String? = null
 )
 
 /**
