@@ -56,7 +56,9 @@ sealed interface ConversionToggleResult {
  */
 class AccountConversionRepository(
     private val database: WalletDatabase,
-    private val ratePrefs: CurrencyConversionPrefs
+    private val ratePrefs: CurrencyConversionPrefs,
+    private val rateFetcher: com.balancesentinel.app.data.fx.ExchangeRateFetcher =
+        com.balancesentinel.app.data.fx.ExchangeRateFetcher(ratePrefs)
 ) {
 
     constructor(context: Context) : this(
@@ -82,31 +84,37 @@ class AccountConversionRepository(
         sourceCurrency: String,
         targetCurrency: String,
         now: Long = System.currentTimeMillis()
-    ): ConversionToggleResult = database.withTransaction {
+    ): ConversionToggleResult {
         val source = sourceCurrency.uppercase()
         val target = targetCurrency.uppercase()
         if (ConversionRate.otherCurrency(source) != target) {
-            return@withTransaction ConversionToggleResult.UnsupportedCurrency(source, target)
+            return ConversionToggleResult.UnsupportedCurrency(source, target)
         }
-        val rate = ratePrefs.cachedRate()
-            ?: return@withTransaction ConversionToggleResult.MissingRate
-        rate
-        val existing = database.accountConversionIntervalDao().activeForAccount(accountId)
-        if (existing != null) {
-            return@withTransaction ConversionToggleResult.AlreadyEnabled(existing)
+        // 开启前保证有当日汇率，避免历史混币；允许一次在线拉取。
+        if (ratePrefs.cachedRate() == null) {
+            runCatching { rateFetcher.refreshIfNeeded(now) }
         }
-        val seq = (database.accountConversionIntervalDao().maxSeq(accountId) ?: -1) + 1
-        val interval = AccountConversionIntervalEntity(
-            accountId = accountId,
-            seq = seq,
-            sourceCurrency = source,
-            targetCurrency = target,
-            startedAt = now,
-            frozenAt = null
-        )
-        database.accountConversionIntervalDao().upsert(interval)
-        migrateSettings(accountId, source, target)
-        ConversionToggleResult.Enabled(interval)
+        return database.withTransaction {
+            if (ratePrefs.cachedRate() == null) {
+                return@withTransaction ConversionToggleResult.MissingRate
+            }
+            val existing = database.accountConversionIntervalDao().activeForAccount(accountId)
+            if (existing != null) {
+                return@withTransaction ConversionToggleResult.AlreadyEnabled(existing)
+            }
+            val seq = (database.accountConversionIntervalDao().maxSeq(accountId) ?: -1) + 1
+            val interval = AccountConversionIntervalEntity(
+                accountId = accountId,
+                seq = seq,
+                sourceCurrency = source,
+                targetCurrency = target,
+                startedAt = now,
+                frozenAt = null
+            )
+            database.accountConversionIntervalDao().upsert(interval)
+            migrateSettings(accountId, source, target)
+            ConversionToggleResult.Enabled(interval)
+        }
     }
 
     suspend fun disable(

@@ -45,7 +45,14 @@ class AccountConversionRepositoryTest {
     @Test
     fun `enable requires a cached rate`() = runTest {
         db.accountDao().insertCreate(testAccount("a1"))
-        val result = repository.enable("a1", "USD", "CNY")
+        val noRate = AccountConversionRepository(
+            db,
+            ratePrefs,
+            object : com.balancesentinel.app.data.fx.ExchangeRateFetcher(ratePrefs) {
+                override suspend fun refreshIfNeeded(now: Long): com.balancesentinel.app.data.fx.ConversionRate? = null
+            }
+        )
+        val result = noRate.enable("a1", "USD", "CNY")
         assertTrue(result is ConversionToggleResult.MissingRate)
         assertNull(db.accountConversionIntervalDao().activeForAccount("a1"))
     }
