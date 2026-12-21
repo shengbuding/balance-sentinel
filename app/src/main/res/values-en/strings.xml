@@ -912,5 +912,6 @@
     <string name="alert_settings_balance_threshold_short">Balance threshold</string>
     <string name="alert_settings_change_threshold_short">Change threshold</string>
     <string name="alert_settings_threshold_save">Save</string>
+    <string name="balance_conversion_enabled_label">Converted to %1$s (turn off to revert)</string>
     <string name="balance_conversion_enable">Convert to %1$s for all features</string>
 </resources>

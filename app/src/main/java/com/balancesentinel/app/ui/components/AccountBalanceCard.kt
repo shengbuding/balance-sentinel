@@ -244,14 +244,22 @@ fun AccountBalanceCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = stringResource(R.string.balance_conversion_enable, conversionTarget),
+                        text = if (conversionEnabled) {
+                            stringResource(R.string.balance_conversion_enabled_label, conversionSource)
+                        } else {
+                            stringResource(R.string.balance_conversion_enable, conversionTarget)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Switch(
                         checked = conversionEnabled,
                         onCheckedChange = { checked ->
-                            onToggleConversion(conversionSource, conversionTarget, checked)
+                            if (checked) {
+                                onToggleConversion(conversionSource, conversionTarget, true)
+                            } else {
+                                onToggleConversion(conversionSource, conversionTarget, false)
+                            }
                         },
                         modifier = Modifier
                             .testTag("conversion_switch_$accountId")

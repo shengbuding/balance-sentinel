@@ -177,8 +177,22 @@ class HomeViewModel @JvmOverloads constructor(
     /** 每张钱包卡片的「人民币/美元互转」开关。 */
     fun setConversion(accountId: String, source: String, target: String, enabled: Boolean) {
         viewModelScope.launch {
-            if (enabled) conversionRepository.enable(accountId, source, target)
-            else conversionRepository.disable(accountId)
+            if (enabled) {
+                val result = conversionRepository.enable(accountId, source, target)
+                if (result is com.balancesentinel.app.data.conversion.ConversionToggleResult.Enabled) {
+                    com.balancesentinel.app.widget.WidgetConfigStore.migrateCurrency(
+                        getApplication(), accountId, source, target
+                    )
+                }
+            } else {
+                val active = conversionRepository.active(accountId)
+                conversionRepository.disable(accountId)
+                if (active != null) {
+                    com.balancesentinel.app.widget.WidgetConfigStore.migrateCurrency(
+                        getApplication(), accountId, active.targetCurrency, active.sourceCurrency
+                    )
+                }
+            }
             loadConversionStates()
             refreshSingleAccount(accountId)
         }

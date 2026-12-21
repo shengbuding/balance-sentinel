@@ -906,5 +906,6 @@
     <string name="alert_settings_balance_threshold_short">余额阈值</string>
     <string name="alert_settings_change_threshold_short">变化阈值</string>
     <string name="alert_settings_threshold_save">保存</string>
+    <string name="balance_conversion_enabled_label">已折算为 %1$s（关闭回到原币）</string>
     <string name="balance_conversion_enable">折算为 %1$s 参与全部功能</string>
 </resources>
