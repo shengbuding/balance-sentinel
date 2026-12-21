@@ -65,6 +65,7 @@ class AppResetCoordinator internal constructor(
         BalanceWidgetDataStore.clearAll(context)
         WidgetConfigStore.clearAll(context)
         WidgetPrefs(context).resetAll()
+        com.balancesentinel.app.data.fx.CurrencyConversionPrefs(context).clear()
         RefreshScheduler.resetAlarmCounters(context)
         ConsoleStore(context).clearAll()
         clearWebViewData(context)
