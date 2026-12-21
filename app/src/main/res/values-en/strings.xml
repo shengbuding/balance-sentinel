@@ -909,5 +909,8 @@
     <string name="console_save_failed">Save failed: %1$s</string>
     <string name="console_clip_debug_info">Debug information</string>
     <string name="console_clip_api_log">API logs</string>
+    <string name="alert_settings_balance_threshold_short">Balance threshold</string>
+    <string name="alert_settings_change_threshold_short">Change threshold</string>
+    <string name="alert_settings_threshold_save">Save</string>
     <string name="balance_conversion_enable">Convert to %1$s for all features</string>
 </resources>

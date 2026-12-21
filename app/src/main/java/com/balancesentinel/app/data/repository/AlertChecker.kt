@@ -20,7 +20,7 @@ object AlertChecker {
             ?: return false
         val perAccount = snapshot.accountAlert(accountId, currency)
         if (!(perAccount?.balanceAlertEnabled ?: snapshot.appSettings.alertEnabled)) return false
-        val threshold = snapshot.appSettings.alertThreshold
+        val threshold = perAccount?.balanceAlertThreshold ?: snapshot.appSettings.alertThreshold
         if (threshold <= 0.0 || snapshot.snoozeUntil(accountId) > System.currentTimeMillis()) return false
         val balance = totalBalance.toDoubleOrNull() ?: return false
         val runtime = snapshot.alertRuntimeState(accountId, currency)
@@ -54,7 +54,7 @@ object AlertChecker {
             ?: return false
         val perAccount = snapshot.accountAlert(accountId, currency)
         if (!(perAccount?.changeAlertEnabled ?: snapshot.appSettings.changeAlertEnabled)) return false
-        val threshold = snapshot.appSettings.changeAlertThreshold
+        val threshold = perAccount?.changeAlertThreshold ?: snapshot.appSettings.changeAlertThreshold
         val periodMinutes = snapshot.appSettings.changeAlertPeriodMinutes
         if (threshold <= 0.0 || periodMinutes <= 0 ||
             snapshot.snoozeUntil(accountId) > System.currentTimeMillis()

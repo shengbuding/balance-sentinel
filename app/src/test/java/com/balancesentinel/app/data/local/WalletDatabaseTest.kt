@@ -55,7 +55,7 @@ class WalletDatabaseTest {
 
         assertEquals(7, databaseJson.getValue("version").jsonPrimitive.content.toInt())
         assertEquals(
-            "e1b88c22afe55a02ca77b7e595be48c5",
+            "da90f6614ad1424abcc81522e6d387bc",
             databaseJson.getValue("identityHash").jsonPrimitive.content
         )
         assertEquals(EXPECTED_SCHEMA, exportedSchemaSnapshot(databaseJson))
@@ -320,6 +320,17 @@ class WalletDatabaseTest {
                         db.execSQL("CREATE TABLE accounts (id TEXT PRIMARY KEY NOT NULL)")
                         db.execSQL(
                             """
+                            CREATE TABLE account_alert_settings (
+                                account_id TEXT NOT NULL,
+                                currency TEXT NOT NULL,
+                                balance_alert_enabled INTEGER NOT NULL DEFAULT 0,
+                                change_alert_enabled INTEGER NOT NULL DEFAULT 0,
+                                PRIMARY KEY(account_id, currency)
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            """
                             CREATE TABLE balance_records (
                                 id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
                                 account_id TEXT NOT NULL,
@@ -359,6 +370,14 @@ class WalletDatabaseTest {
 
             WalletDatabase.MIGRATION_6_7.migrate(sqlite)
 
+            assertEquals(
+                2L,
+                queryLong(
+                    sqlite,
+                    "SELECT COUNT(*) FROM pragma_table_info('account_alert_settings') " +
+                        "WHERE name IN ('balance_alert_threshold', 'change_alert_threshold')"
+                )
+            )
             assertEquals(
                 4L,
                 queryLong(
@@ -400,7 +419,7 @@ class WalletDatabaseTest {
 
     companion object {
         private val EXPECTED_SCHEMA = """
-            account_alert_settings|account_id:TEXT:1:<null>:1,currency:TEXT:1:<null>:2,balance_alert_enabled:INTEGER:1:0:0,change_alert_enabled:INTEGER:1:0:0||account_id->accounts(id):CASCADE:NO ACTION
+            account_alert_settings|account_id:TEXT:1:<null>:1,currency:TEXT:1:<null>:2,balance_alert_enabled:INTEGER:1:0:0,change_alert_enabled:INTEGER:1:0:0,balance_alert_threshold:REAL:0:NULL:0,change_alert_threshold:REAL:0:NULL:0||account_id->accounts(id):CASCADE:NO ACTION
             account_conversion_intervals|account_id:TEXT:1:<null>:1,seq:INTEGER:1:<null>:2,source_currency:TEXT:1:<null>:0,target_currency:TEXT:1:<null>:0,started_at:INTEGER:1:<null>:0,frozen_at:INTEGER:0:NULL:0|index_account_conversion_intervals_account_id:0:account_id|account_id->accounts(id):CASCADE:NO ACTION
             accounts|id:TEXT:1:<null>:1,display_order:INTEGER:1:<null>:0,label:TEXT:1:<null>:0,provider_type:TEXT:1:<null>:0,provider_config_json:TEXT:1:'{}':0,active_credential_generation:TEXT:1:<null>:0,revision:INTEGER:1:0:0,state:TEXT:1:'PENDING':0,legacy_storage_id:TEXT:0:NULL:0,created_at:INTEGER:1:<null>:0,updated_at:INTEGER:1:<null>:0|index_accounts_display_order:0:display_order,index_accounts_legacy_storage_id:1:legacy_storage_id|
             alert_runtime_state|account_id:TEXT:1:<null>:1,currency:TEXT:1:<null>:2,last_alerted_balance:REAL:0:NULL:0,anchor_balance:REAL:0:NULL:0,anchor_at:INTEGER:0:NULL:0,last_change_alerted_balance:REAL:0:NULL:0,last_change_alerted_at:INTEGER:0:NULL:0||account_id->accounts(id):CASCADE:NO ACTION

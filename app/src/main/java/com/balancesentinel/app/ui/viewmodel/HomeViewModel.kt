@@ -948,7 +948,37 @@ class HomeViewModel @JvmOverloads constructor(
                     accountId,
                     currency,
                     balanceEnabled ?: existing?.balanceAlertEnabled ?: current.appSettings.alertEnabled,
-                    changeEnabled ?: existing?.changeAlertEnabled ?: current.appSettings.changeAlertEnabled
+                    changeEnabled ?: existing?.changeAlertEnabled ?: current.appSettings.changeAlertEnabled,
+                    existing?.balanceAlertThreshold,
+                    existing?.changeAlertThreshold
+                )
+                current.copy(
+                    accountAlertSettings = current.accountAlertSettings
+                        .filterNot { it.accountId == accountId && it.currency == currency } + updated
+                )
+            }
+        }
+    }
+
+    /** 设置某账户某币种的独立告警阈值；传 null 表示回退全局阈值。 */
+    fun setAccountAlertThreshold(
+        accountId: String,
+        currency: String,
+        balanceThreshold: Double?,
+        changeThreshold: Double?
+    ) {
+        viewModelScope.launch {
+            settingsRepository.updateSnapshot { current ->
+                val existing = current.accountAlert(accountId, currency)
+                val base = existing ?: com.balancesentinel.app.data.local.settings.AccountAlertSettingEntity(
+                    accountId,
+                    currency,
+                    current.appSettings.alertEnabled,
+                    current.appSettings.changeAlertEnabled
+                )
+                val updated = base.copy(
+                    balanceAlertThreshold = balanceThreshold,
+                    changeAlertThreshold = changeThreshold
                 )
                 current.copy(
                     accountAlertSettings = current.accountAlertSettings

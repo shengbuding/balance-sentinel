@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 7,
-    "identityHash": "e1b88c22afe55a02ca77b7e595be48c5",
+    "identityHash": "da90f6614ad1424abcc81522e6d387bc",
     "entities": [
       {
         "tableName": "accounts",
@@ -377,7 +377,7 @@
       },
       {
         "tableName": "account_alert_settings",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`account_id` TEXT NOT NULL, `currency` TEXT NOT NULL, `balance_alert_enabled` INTEGER NOT NULL DEFAULT 0, `change_alert_enabled` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`account_id`, `currency`), FOREIGN KEY(`account_id`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`account_id` TEXT NOT NULL, `currency` TEXT NOT NULL, `balance_alert_enabled` INTEGER NOT NULL DEFAULT 0, `change_alert_enabled` INTEGER NOT NULL DEFAULT 0, `balance_alert_threshold` REAL DEFAULT NULL, `change_alert_threshold` REAL DEFAULT NULL, PRIMARY KEY(`account_id`, `currency`), FOREIGN KEY(`account_id`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "accountId",
@@ -404,6 +404,18 @@
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
+          },
+          {
+            "fieldPath": "balanceAlertThreshold",
+            "columnName": "balance_alert_threshold",
+            "affinity": "REAL",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "changeAlertThreshold",
+            "columnName": "change_alert_threshold",
+            "affinity": "REAL",
+            "defaultValue": "NULL"
           }
         ],
         "primaryKey": {
@@ -1907,7 +1919,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e1b88c22afe55a02ca77b7e595be48c5')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'da90f6614ad1424abcc81522e6d387bc')"
     ]
   }
 }

@@ -207,6 +207,12 @@ abstract class WalletDatabase : RoomDatabase() {
         val MIGRATION_6_7: Migration = object : Migration(6, 7) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL(
+                    "ALTER TABLE `account_alert_settings` ADD COLUMN `balance_alert_threshold` REAL DEFAULT NULL"
+                )
+                database.execSQL(
+                    "ALTER TABLE `account_alert_settings` ADD COLUMN `change_alert_threshold` REAL DEFAULT NULL"
+                )
+                database.execSQL(
                     "ALTER TABLE `balance_records` ADD COLUMN `source_amount` REAL DEFAULT NULL"
                 )
                 database.execSQL(

@@ -24,5 +24,10 @@ data class AccountAlertSettingEntity(
     @ColumnInfo(name = "balance_alert_enabled", defaultValue = "0")
     val balanceAlertEnabled: Boolean = false,
     @ColumnInfo(name = "change_alert_enabled", defaultValue = "0")
-    val changeAlertEnabled: Boolean = false
+    val changeAlertEnabled: Boolean = false,
+    /** 每账户阈值；为空时回退全局阈值。 */
+    @ColumnInfo(name = "balance_alert_threshold", defaultValue = "NULL")
+    val balanceAlertThreshold: Double? = null,
+    @ColumnInfo(name = "change_alert_threshold", defaultValue = "NULL")
+    val changeAlertThreshold: Double? = null
 )
