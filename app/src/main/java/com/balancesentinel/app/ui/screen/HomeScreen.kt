@@ -69,6 +69,10 @@ fun HomeScreen(viewModel: HomeViewModel, onNavigateToSettings: () -> Unit) {
         }
     }
 
+    LaunchedEffect(viewModel, uiState.accounts.size) {
+        viewModel.refreshConversionStates()
+    }
+
     val globalErrorMessage = uiState.operationErrorMessage
 
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }

@@ -162,10 +162,10 @@ class HomeViewModel @JvmOverloads constructor(
         checkMissedRefreshes()
         loadStatusSummary()
         scheduleMidnightAndCheckSummary()
-        loadConversionStates()
     }
 
-    private fun loadConversionStates() {
+    /** 由界面在进入首页时调用，刷新各账户的互转开关状态。 */
+    fun refreshConversionStates() {
         viewModelScope.launch {
             val enabled = _uiState.value.accounts.mapNotNull { account ->
                 runCatching { conversionRepository.active(account.id) }.getOrNull()?.let { account.id }
@@ -193,7 +193,7 @@ class HomeViewModel @JvmOverloads constructor(
                     )
                 }
             }
-            loadConversionStates()
+            refreshConversionStates()
             refreshSingleAccount(accountId)
         }
     }
@@ -279,7 +279,6 @@ class HomeViewModel @JvmOverloads constructor(
                             )
                             syncRefreshStates(state.accounts)
                             loadCachedBalancesForReadyAccounts()
-                            loadConversionStates()
                         }
                         is AccountLoadState.Corrupt -> {
                             nonRefreshErrorMessage = accountCorruptionMessage()
