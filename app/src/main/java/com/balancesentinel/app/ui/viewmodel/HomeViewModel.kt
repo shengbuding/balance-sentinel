@@ -99,7 +99,9 @@ data class HomeUiState(
     val showTotalBalanceInNotification: Boolean = true,
     val notificationTotalDisplayOrder: Int = 0,
     val accountAlertSettings: List<com.balancesentinel.app.data.local.settings.AccountAlertSettingEntity> = emptyList(),
-    val notificationSelections: List<com.balancesentinel.app.data.local.settings.NotificationWalletSelectionEntity> = emptyList()
+    val notificationSelections: List<com.balancesentinel.app.data.local.settings.NotificationWalletSelectionEntity> = emptyList(),
+    /** 已开启人民币/美元互转的账户 id 集合。 */
+    val conversionEnabledAccounts: Set<String> = emptySet()
 )
 
 class HomeViewModel @JvmOverloads constructor(
@@ -124,6 +126,8 @@ class HomeViewModel @JvmOverloads constructor(
         )
     private val mutationCoordinator: AccountMutationCoordinator = injectedAccountMutationCoordinator
         ?: AccountLifecycleManager(application).mutationCoordinator()
+    private val conversionRepository =
+        com.balancesentinel.app.data.conversion.AccountConversionRepository(application)
     private var accountCollectionJob: Job? = null
     private var latestBalanceSnapshot = BalanceCacheSnapshot(emptyList(), emptyList())
     private val refreshCacheBaselines = mutableMapOf<String, RefreshCacheBaseline>()
@@ -158,6 +162,26 @@ class HomeViewModel @JvmOverloads constructor(
         checkMissedRefreshes()
         loadStatusSummary()
         scheduleMidnightAndCheckSummary()
+        loadConversionStates()
+    }
+
+    private fun loadConversionStates() {
+        viewModelScope.launch {
+            val enabled = _uiState.value.accounts.mapNotNull { account ->
+                runCatching { conversionRepository.active(account.id) }.getOrNull()?.let { account.id }
+            }.toSet()
+            _uiState.value = _uiState.value.copy(conversionEnabledAccounts = enabled)
+        }
+    }
+
+    /** 每张钱包卡片的「人民币/美元互转」开关。 */
+    fun setConversion(accountId: String, source: String, target: String, enabled: Boolean) {
+        viewModelScope.launch {
+            if (enabled) conversionRepository.enable(accountId, source, target)
+            else conversionRepository.disable(accountId)
+            loadConversionStates()
+            refreshSingleAccount(accountId)
+        }
     }
 
     private fun observeBalanceCache() {
@@ -241,6 +265,7 @@ class HomeViewModel @JvmOverloads constructor(
                             )
                             syncRefreshStates(state.accounts)
                             loadCachedBalancesForReadyAccounts()
+                            loadConversionStates()
                         }
                         is AccountLoadState.Corrupt -> {
                             nonRefreshErrorMessage = accountCorruptionMessage()

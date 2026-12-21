@@ -903,4 +903,5 @@
     <string name="console_save_failed">保存失败：%1$s</string>
     <string name="console_clip_debug_info">调试信息</string>
     <string name="console_clip_api_log">API 日志</string>
+    <string name="balance_conversion_enable">折算为 %1$s 参与全部功能</string>
 </resources>

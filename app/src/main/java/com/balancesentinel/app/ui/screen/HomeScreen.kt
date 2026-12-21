@@ -292,7 +292,11 @@ fun HomeScreen(viewModel: HomeViewModel, onNavigateToSettings: () -> Unit) {
                             onDelete = { deleteTarget = Pair(account.id, account.label) },
                             accountMutationsEnabled = accountMutationsEnabled,
                             accountRefreshEnabled = accountRefreshEnabled && !refreshState.isLoading,
-                            onRefresh = { viewModel.refreshSingleAccount(account.id) }
+                            onRefresh = { viewModel.refreshSingleAccount(account.id) },
+                            conversionEnabled = account.id in uiState.conversionEnabledAccounts,
+                            onToggleConversion = { source, target, enabled ->
+                                viewModel.setConversion(account.id, source, target, enabled)
+                            }
                         )
                     }
 
