@@ -44,6 +44,7 @@ import com.balancesentinel.app.ui.CustomIcons
 import com.balancesentinel.app.ui.components.AccountBalanceCard
 import com.balancesentinel.app.ui.components.AddAccountDialog
 import com.balancesentinel.app.ui.components.EditAccountDialog
+import com.balancesentinel.app.data.fx.ConversionRate
 import com.balancesentinel.app.ui.theme.WalletColors
 import com.balancesentinel.app.ui.viewmodel.HomeViewModel
 import com.balancesentinel.app.ui.viewmodel.HomeUiEvent
@@ -152,12 +153,26 @@ fun HomeScreen(viewModel: HomeViewModel, onNavigateToSettings: () -> Unit) {
         }
     }
     editTarget?.let { account ->
+        val editCurrency = uiState.accountBalances[account.id]?.balanceInfos
+            ?.map { it.currency.uppercase() }
+            ?.filter { ConversionRate.isFiat(it) }
+            ?.distinct()
+            .orEmpty()
+        val editConversionSource = editCurrency.singleOrNull()
+        val editConversionTarget = ConversionRate.otherCurrency(editConversionSource)
         EditAccountDialog(
             account = account,
             onDismiss = { editTargetId = null },
             onConfirm = { draft ->
                 viewModel.editAccount(account.id, draft)
                 editTargetId = null
+            },
+            conversionAvailable = editConversionSource != null && editConversionTarget != null,
+            conversionEnabled = account.id in uiState.conversionEnabledAccounts,
+            conversionSource = editConversionSource,
+            conversionTarget = editConversionTarget,
+            onToggleConversion = { source, target, enabled ->
+                viewModel.setConversion(account.id, source, target, enabled)
             }
         )
     }
@@ -296,11 +311,7 @@ fun HomeScreen(viewModel: HomeViewModel, onNavigateToSettings: () -> Unit) {
                             onDelete = { deleteTarget = Pair(account.id, account.label) },
                             accountMutationsEnabled = accountMutationsEnabled,
                             accountRefreshEnabled = accountRefreshEnabled && !refreshState.isLoading,
-                            onRefresh = { viewModel.refreshSingleAccount(account.id) },
-                            conversionEnabled = account.id in uiState.conversionEnabledAccounts,
-                            onToggleConversion = { source, target, enabled ->
-                                viewModel.setConversion(account.id, source, target, enabled)
-                            }
+                            onRefresh = { viewModel.refreshSingleAccount(account.id) }
                         )
                     }
 

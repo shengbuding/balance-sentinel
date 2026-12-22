@@ -26,7 +26,6 @@ import com.balancesentinel.app.R
 import com.balancesentinel.app.data.api.ProviderType
 import com.balancesentinel.app.data.api.QuotaPeriodSnapshot
 import com.balancesentinel.app.data.api.quotaPeriodRank
-import com.balancesentinel.app.data.fx.ConversionRate
 import com.balancesentinel.app.data.model.BalanceResponse
 import com.balancesentinel.app.ui.icons.ProviderIcons
 import com.balancesentinel.app.ui.theme.WalletColors
@@ -50,9 +49,7 @@ fun AccountBalanceCard(
     accountMutationsEnabled: Boolean = true,
     accountRefreshEnabled: Boolean = true,
     onRefresh: () -> Unit = {},
-    refreshState: AccountRefreshUiState = AccountRefreshUiState(),
-    conversionEnabled: Boolean = false,
-    onToggleConversion: (source: String, target: String, enabled: Boolean) -> Unit = { _, _, _ -> }
+    refreshState: AccountRefreshUiState = AccountRefreshUiState()
 ) {
     val context = LocalContext.current
     val providerName = stringResource(providerType.displayNameResource())
@@ -229,47 +226,6 @@ fun AccountBalanceCard(
                 }
             }
 
-            // 币种互转开关：仅当该账户恰好有一种法币余额（CNY/USD）时可用。
-            val conversionFiat = balance?.balanceInfos
-                ?.map { it.currency.uppercase() }
-                ?.filter { ConversionRate.isFiat(it) }
-                ?.distinct()
-                .orEmpty()
-            val conversionSource = conversionFiat.singleOrNull()
-            val conversionTarget = ConversionRate.otherCurrency(conversionSource)
-            if (conversionSource != null && conversionTarget != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (conversionEnabled) {
-                            stringResource(R.string.balance_conversion_enabled_label, conversionSource)
-                        } else {
-                            stringResource(R.string.balance_conversion_enable, conversionTarget)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Switch(
-                        checked = conversionEnabled,
-                        onCheckedChange = { checked ->
-                            if (checked) {
-                                onToggleConversion(conversionSource, conversionTarget, true)
-                            } else {
-                                onToggleConversion(conversionSource, conversionTarget, false)
-                            }
-                        },
-                        modifier = Modifier
-                            .testTag("conversion_switch_$accountId")
-                            .semantics {
-                                contentDescription = conversionTarget
-                            }
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-            }
 
             Spacer(modifier = Modifier.height(16.dp))
 

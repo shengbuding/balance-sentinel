@@ -908,4 +908,5 @@
     <string name="alert_settings_threshold_save">保存</string>
     <string name="balance_conversion_enabled_label">已折算为 %1$s（关闭回到原币）</string>
     <string name="balance_conversion_enable">折算为 %1$s 参与全部功能</string>
+    <string name="account_conversion_title">货币转换</string>
 </resources>
