@@ -487,13 +487,16 @@ class HomeViewModel @JvmOverloads constructor(
                 )
             }
             is com.balancesentinel.app.data.refresh.AccountRefreshResult.Stale -> {
-                markRefreshFailure(
-                    account = account,
-                    requestId = requestId,
-                    message = result.failure.message,
-                    emitSnackbar = false,
-                    authFailureKind = result.failure.authenticationKind()
-                )
+                // Stale means another refresh (the foreground service loop, a widget
+                // refresh, or an account mutation) took over this account while this
+                // request was in flight; the newer owner commits the fresher data.
+                // Reporting the superseded request as a failure would paint an error
+                // the user cannot act on -- e.g. the refresh fired by flipping the
+                // currency-conversion switch racing the 30s service cadence.
+                // Keep the cached balance and only release the loading flag.
+                updateRefreshState(account.id, requestId) { state ->
+                    state.copy(isLoading = false)
+                }
             }
             is com.balancesentinel.app.data.refresh.AccountRefreshResult.Skipped -> {
                 val message = "[${account.label}] ${result.reason}"
