@@ -372,26 +372,26 @@ class WalletDatabaseTest {
 
             assertEquals(
                 2L,
-                queryLong(
+                matchedColumnCount(
                     sqlite,
-                    "SELECT COUNT(*) FROM pragma_table_info('account_alert_settings') " +
-                        "WHERE name IN ('balance_alert_threshold', 'change_alert_threshold')"
+                    "account_alert_settings",
+                    listOf("balance_alert_threshold", "change_alert_threshold")
                 )
             )
             assertEquals(
                 4L,
-                queryLong(
+                matchedColumnCount(
                     sqlite,
-                    "SELECT COUNT(*) FROM pragma_table_info('balance_records') " +
-                        "WHERE name IN ('source_amount', 'source_currency', 'fx_rate', 'fx_date')"
+                    "balance_records",
+                    listOf("source_amount", "source_currency", "fx_rate", "fx_date")
                 )
             )
             assertEquals(
                 4L,
-                queryLong(
+                matchedColumnCount(
                     sqlite,
-                    "SELECT COUNT(*) FROM pragma_table_info('daily_summaries') " +
-                        "WHERE name IN ('source_amount', 'source_currency', 'fx_rate', 'fx_date')"
+                    "daily_summaries",
+                    listOf("source_amount", "source_currency", "fx_rate", "fx_date")
                 )
             )
             assertEquals(
@@ -626,3 +626,16 @@ private fun queryText(database: SupportSQLiteDatabase, sql: String): String =
         check(cursor.moveToFirst())
         cursor.getString(0)
     }
+
+private fun matchedColumnCount(
+    database: SupportSQLiteDatabase,
+    table: String,
+    names: List<String>
+): Long = database.query("PRAGMA table_info(`$table`)").use { cursor ->
+    val nameIndex = cursor.getColumnIndexOrThrow("name")
+    var count = 0L
+    while (cursor.moveToNext()) {
+        if (cursor.getString(nameIndex) in names) count++
+    }
+    count
+}
