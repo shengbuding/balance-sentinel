@@ -47,7 +47,12 @@ sealed interface RefreshFailure {
         override val message: String,
         override val retryable: Boolean = true,
         override val retryAfter: Long? = null,
-        val cause: Throwable? = null
+        val cause: Throwable? = null,
+        /**
+         * 对端返回的是 HTML 网页而不是 JSON。登录页、风控跳转页、域名被劫持或接口地址失效
+         * 都会走到这里；和普通「网络不好」不同，它需要用户检查地址或稍后重试，而不是查网络。
+         */
+        val webPageResponse: Boolean = false
     ) : RefreshFailure
     data class AuthenticationFailure(
         override val message: String,
@@ -72,6 +77,10 @@ sealed interface RefreshFailure {
 /** The authentication verdict carried by this failure, or null when it is not an auth rejection. */
 fun RefreshFailure.authenticationKind(): AuthenticationFailureKind? =
     (this as? RefreshFailure.AuthenticationFailure)?.kind
+
+/** 这次网络失败是否因为对端返回了网页（HTML）而不是 JSON。 */
+fun RefreshFailure.webPageResponse(): Boolean =
+    (this as? RefreshFailure.NetworkFailure)?.webPageResponse == true
 
 data class RefreshRequest(
     val accountId: String,

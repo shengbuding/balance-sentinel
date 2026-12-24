@@ -279,6 +279,8 @@ fun AccountBalanceCard(
                     if (refreshState.errorMessage != null) {
                         if (refreshState.subscriptionExpired) {
                             SubscriptionExpiredNotice(MaterialTheme.typography.bodySmall)
+                        } else if (refreshState.webPageResponse) {
+                            WebPageResponseNotice(MaterialTheme.typography.bodySmall)
                         } else {
                             Text(
                                 refreshState.errorMessage,
@@ -321,6 +323,11 @@ fun AccountBalanceCard(
                     ) {
                         if (refreshState.subscriptionExpired) {
                             SubscriptionExpiredNotice(
+                                style = MaterialTheme.typography.bodyMedium,
+                                centered = true
+                            )
+                        } else if (refreshState.webPageResponse) {
+                            WebPageResponseNotice(
                                 style = MaterialTheme.typography.bodyMedium,
                                 centered = true
                             )
@@ -413,6 +420,35 @@ private fun SubscriptionExpiredNotice(
         )
         Text(
             stringResource(R.string.home_query_failed_subscription_expired_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = WalletColors.warningTextDim
+        )
+    }
+}
+
+/**
+ * 接口把网页（HTML）当成余额数据返回了。
+ *
+ * 用户的请求本身没有发错，也不是「网络不好」：服务端返回的是登录页、风控跳转页，
+ * 或者接口地址已经失效。所以这里不能只把原始英文错误摆出来，而要给出中文结论和
+ * 可执行的一步：核对账户里的接口地址，或稍后再试。
+ */
+@Composable
+private fun WebPageResponseNotice(
+    style: TextStyle,
+    centered: Boolean = false
+) {
+    Column(
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            stringResource(R.string.home_query_failed_web_page),
+            style = style,
+            color = WalletColors.warningText
+        )
+        Text(
+            stringResource(R.string.home_query_failed_web_page_hint),
             style = MaterialTheme.typography.labelSmall,
             color = WalletColors.warningTextDim
         )

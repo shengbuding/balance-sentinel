@@ -14,6 +14,7 @@ import com.balancesentinel.app.data.refresh.RefreshTrigger
 import com.balancesentinel.app.data.refresh.RefreshRuntime
 import com.balancesentinel.app.data.refresh.AuthenticationFailureKind
 import com.balancesentinel.app.data.refresh.authenticationKind
+import com.balancesentinel.app.data.refresh.webPageResponse
 import com.balancesentinel.app.data.api.ProviderType
 import com.balancesentinel.app.data.api.ConfigFieldStorage
 import com.balancesentinel.app.data.api.providers.ProviderConfigs
@@ -402,7 +403,8 @@ class HomeViewModel @JvmOverloads constructor(
         dataTimestamp: Long? = null,
         emitSnackbar: Boolean = true,
         cause: Throwable? = null,
-        authFailureKind: AuthenticationFailureKind? = null
+        authFailureKind: AuthenticationFailureKind? = null,
+        webPageResponse: Boolean = false
     ) {
         if (isCurrentRefresh(account.id, requestId)) {
             val updated = updateRefreshState(account.id, requestId) { state ->
@@ -411,10 +413,16 @@ class HomeViewModel @JvmOverloads constructor(
                     dataTimestamp = dataTimestamp ?: state.dataTimestamp,
                     stale = true,
                     errorMessage = message,
-                    authFailureKind = authFailureKind
+                    authFailureKind = authFailureKind,
+                    webPageResponse = webPageResponse
                 )
             }
-            if (updated && emitSnackbar) emitError(account.id, snackbarMessage(account, message, authFailureKind))
+            if (updated && emitSnackbar) {
+                emitError(
+                    account.id,
+                    snackbarMessage(account, message, authFailureKind, webPageResponse)
+                )
+            }
         }
         cause?.let {
             Logger.e("HomeViewModel", "refresh failed for ${account.label}", it)
@@ -427,15 +435,21 @@ class HomeViewModel @JvmOverloads constructor(
      * An expired subscription is not a query failure: the key still resolves, the plan lapsed.
      * The card says so in its own row, and the toast must not contradict it with a bare
      * "Subscription expired" in English while the rest of the screen is localised.
+     *
+     * The same holds for a page where JSON was required: the raw "Script network request failed"
+     * tells the user nothing, while the card already explains what a web page response means.
      */
     private fun snackbarMessage(
         account: AccountInfo,
         message: String,
-        authFailureKind: AuthenticationFailureKind?
-    ): String = if (authFailureKind == AuthenticationFailureKind.SUBSCRIPTION_EXPIRED) {
-        "[${account.label}] " + getApplication<Application>().getString(R.string.home_query_failed_subscription_expired)
-    } else {
-        message
+        authFailureKind: AuthenticationFailureKind?,
+        webPageResponse: Boolean = false
+    ): String = when {
+        authFailureKind == AuthenticationFailureKind.SUBSCRIPTION_EXPIRED ->
+            "[${account.label}] " + getApplication<Application>().getString(R.string.home_query_failed_subscription_expired)
+        webPageResponse ->
+            "[${account.label}] " + getApplication<Application>().getString(R.string.home_query_failed_web_page)
+        else -> message
     }
 
     private fun toBalanceResponse(balance: com.balancesentinel.app.data.api.UnifiedBalance): BalanceResponse =
@@ -472,7 +486,8 @@ class HomeViewModel @JvmOverloads constructor(
                         dataTimestamp = result.dataTimestamp ?: System.currentTimeMillis(),
                         stale = false,
                         errorMessage = null,
-                        authFailureKind = null
+                        authFailureKind = null,
+                        webPageResponse = false
                     )
                 }
             }
@@ -483,7 +498,8 @@ class HomeViewModel @JvmOverloads constructor(
                     requestId = requestId,
                     message = message,
                     dataTimestamp = result.dataTimestamp,
-                    authFailureKind = result.failure.authenticationKind()
+                    authFailureKind = result.failure.authenticationKind(),
+                    webPageResponse = result.failure.webPageResponse()
                 )
             }
             is com.balancesentinel.app.data.refresh.AccountRefreshResult.Stale -> {
@@ -494,6 +510,10 @@ class HomeViewModel @JvmOverloads constructor(
                 // the user cannot act on -- e.g. the refresh fired by flipping the
                 // currency-conversion switch racing the 30s service cadence.
                 // Keep the cached balance and only release the loading flag.
+                //
+                // The payload is always RefreshFailure.AccountStale("Refresh result is
+                // stale"), never a transport or auth verdict, so there is no web-page
+                // hint to carry over from the commit-time failure path here.
                 updateRefreshState(account.id, requestId) { state ->
                     state.copy(isLoading = false)
                 }
@@ -581,6 +601,8 @@ class HomeViewModel @JvmOverloads constructor(
                 val staleKind = cachedAuthFailureKind(
                     failure?.kind ?: entries.firstOrNull { it.stale }?.staleKind
                 )
+                val staleWebPage = failure?.webPageResponse == true ||
+                    entries.firstOrNull { it.stale }?.webPageResponse == true
                 states[account.id] = state.copy(
                     isLoading = false,
                     lastSuccessAt = if (staleReason == null) {
@@ -589,7 +611,8 @@ class HomeViewModel @JvmOverloads constructor(
                     dataTimestamp = timestamp,
                     stale = staleReason != null,
                     errorMessage = staleReason?.let { "[${account.label}] $it" },
-                    authFailureKind = staleKind
+                    authFailureKind = staleKind,
+                    webPageResponse = staleWebPage
                 )
             } else if (failure != null) {
                 accountBalances.remove(account.id)
@@ -598,7 +621,8 @@ class HomeViewModel @JvmOverloads constructor(
                     stale = false,
                     dataTimestamp = null,
                     errorMessage = "[${account.label}] ${failure.reason}",
-                    authFailureKind = cachedAuthFailureKind(failure.kind)
+                    authFailureKind = cachedAuthFailureKind(failure.kind),
+                    webPageResponse = failure.webPageResponse
                 )
             } else {
                 accountBalances.remove(account.id)

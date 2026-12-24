@@ -89,3 +89,32 @@ class NetworkResponseException(
         )
     }
 }
+
+/**
+ * True when a response that had to be JSON was rejected because the peer declared an HTML page
+ * instead — a login/challenge page, a hijack page, or a stale endpoint. The reader stops before
+ * reading the body and only records the declared type, so this is the evidence the UI can act on.
+ * Any other rejected content type (plain text, XML, binary) stays an ordinary network failure.
+ */
+fun Throwable.isWebPageResponse(): Boolean {
+    var current: Throwable? = this
+    var hops = 0
+    while (current != null && hops < MAX_CAUSE_DEPTH) {
+        if (current is NetworkResponseException &&
+            current.reason == NetworkResponseException.Reason.CONTENT_TYPE &&
+            current.responseContentType.isHtmlMediaType()
+        ) {
+            return true
+        }
+        current = current.cause
+        hops++
+    }
+    return false
+}
+
+private fun String?.isHtmlMediaType(): Boolean {
+    val mediaType = this?.substringBefore(';')?.trim()?.lowercase() ?: return false
+    return mediaType == "text/html" || mediaType == "application/xhtml+xml"
+}
+
+private const val MAX_CAUSE_DEPTH = 16

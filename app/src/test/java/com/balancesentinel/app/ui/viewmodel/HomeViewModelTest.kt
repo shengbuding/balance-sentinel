@@ -1327,6 +1327,80 @@ class HomeViewModelTest {
         assertEquals("[Legacy cache] Subscription expired", state.errorMessage)
     }
 
+    // Mutation caught: 接口返回网页（HTML）时卡片/toast 仍显示英文 "Script network request failed"，
+    // 用户读不出「这不是网络问题，是返回内容不对」。
+    @Test
+    fun `web page response becomes a localized verdict the card can render`() = runBlocking {
+        val account = apiKeyManager.addAccount("A6api", "sk-a6api")
+        val gateway = RecordingRefreshGateway(
+            AccountRefreshResult.Failed(
+                account.id,
+                RefreshFailure.NetworkFailure(
+                    message = "Script network request failed",
+                    webPageResponse = true
+                )
+            )
+        )
+        val vm = createViewModel(gateway)
+
+        vm.refreshSingleAccount(account.id)
+
+        val state = vm.uiState.value.refreshStates.getValue(account.id)
+        assertTrue(state.webPageResponse)
+        assertEquals("[A6api] Script network request failed", state.errorMessage)
+        assertEquals(
+            HomeUiEvent.ShowError(
+                account.id,
+                "[A6api] " + context.getString(R.string.home_query_failed_web_page)
+            ),
+            vm.events.first()
+        )
+    }
+
+    // Mutation caught: 成功刷新后仍留着网页判定，卡片会一直说「接口返回了网页」。
+    @Test
+    fun `successful refresh clears the web page verdict`() {
+        val account = apiKeyManager.addAccount("Recovered page", "sk-recovered-page")
+        val gateway = RecordingRefreshGateway(
+            AccountRefreshResult.Failed(
+                account.id,
+                RefreshFailure.NetworkFailure(
+                    message = "Script network request failed",
+                    webPageResponse = true
+                )
+            ),
+            committed(account.id, 12.0)
+        )
+        val vm = createViewModel(gateway)
+
+        vm.refreshSingleAccount(account.id)
+        assertTrue(vm.uiState.value.refreshStates.getValue(account.id).webPageResponse)
+
+        vm.refreshSingleAccount(account.id)
+
+        val state = vm.uiState.value.refreshStates.getValue(account.id)
+        assertFalse(state.webPageResponse)
+        assertNull(state.errorMessage)
+    }
+
+    // Mutation caught: 重启后从 widget 缓存恢复失败时丢掉网页判定，卡片又变回英文原文。
+    @Test
+    fun `cached web page verdict survives a view model rebuild`() {
+        val account = apiKeyManager.addAccount("Cached page", "sk-cached-page")
+        BalanceWidgetDataStore.markAccountStale(
+            context,
+            account.id,
+            "Script network request failed",
+            webPageResponse = true
+        )
+
+        val vm = createViewModel()
+        drainMain()
+
+        val state = vm.uiState.value.refreshStates.getValue(account.id)
+        assertTrue(state.webPageResponse)
+    }
+
     private fun subscriptionExpired() = RefreshFailure.AuthenticationFailure(
         message = AuthenticationFailureKind.SUBSCRIPTION_EXPIRED.message,
         kind = AuthenticationFailureKind.SUBSCRIPTION_EXPIRED,
