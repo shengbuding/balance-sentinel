@@ -277,7 +277,9 @@ object BalanceWidgetDataStore {
         reason: String,
         authFailureKind: String? = null,
         /** 失败原因是对端返回了 HTML 网页而不是 JSON；以便重启后首页仍能说中文。 */
-        webPageResponse: Boolean = false
+        webPageResponse: Boolean = false,
+        /** [com.balancesentinel.app.data.network.TransportTrustNotice] name, TLS rejections only. */
+        transportNotice: String? = null
     ) {
         synchronized(STORE_LOCK) {
             val prefs = getPrefs(context)
@@ -288,7 +290,8 @@ object BalanceWidgetDataStore {
                         stale = true,
                         staleReason = reason,
                         staleKind = authFailureKind,
-                        webPageResponse = webPageResponse
+                        webPageResponse = webPageResponse,
+                        transportNotice = transportNotice
                     )
                 } else {
                     balance
@@ -300,7 +303,8 @@ object BalanceWidgetDataStore {
                 reason = reason,
                 failedAt = System.currentTimeMillis(),
                 kind = authFailureKind,
-                webPageResponse = webPageResponse
+                webPageResponse = webPageResponse,
+                transportNotice = transportNotice
             )
             check(prefs.edit().putString(KEY_BALANCES, json.encodeToString(projected))
                 .putFailures(failures)
@@ -335,6 +339,12 @@ data class AccountBalance(
     val staleKind: String? = null,
     /** 失败原因是接口返回了网页（HTML）而不是 JSON；重启后首页仍按此给中文提示。 */
     val webPageResponse: Boolean = false,
+    /**
+     * [com.balancesentinel.app.data.network.TransportTrustNotice] name when the stale reason was a
+     * TLS rejection. Stored as a string for the same reason as [staleKind]: the cache must stay
+     * readable across builds that know different enum cases.
+     */
+    val transportNotice: String? = null,
     val displayFields: Map<String, String> = emptyMap(),
     val quota: com.balancesentinel.app.data.api.QuotaSnapshot? = null
 )
@@ -347,7 +357,9 @@ data class AccountBalanceFailure(
     /** [AuthenticationFailureKind] name when the failure was an authentication rejection. */
     val kind: String? = null,
     /** 失败原因是接口返回了网页（HTML）而不是 JSON。 */
-    val webPageResponse: Boolean = false
+    val webPageResponse: Boolean = false,
+    /** [com.balancesentinel.app.data.network.TransportTrustNotice] name for TLS rejections. */
+    val transportNotice: String? = null
 )
 
 data class BalanceCacheSnapshot(

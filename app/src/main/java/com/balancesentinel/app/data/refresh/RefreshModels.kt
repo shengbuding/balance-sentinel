@@ -2,6 +2,7 @@ package com.balancesentinel.app.data.refresh
 
 import com.balancesentinel.app.data.api.UnifiedBalance
 import com.balancesentinel.app.data.model.AccountInfo
+import com.balancesentinel.app.data.network.TransportTrustNotice
 import com.balancesentinel.app.data.repository.ApiKeyManager
 import com.balancesentinel.app.data.credentials.DataCorruptionException
 import com.balancesentinel.app.data.repository.AccountRepository
@@ -52,7 +53,12 @@ sealed interface RefreshFailure {
          * 对端返回的是 HTML 网页而不是 JSON。登录页、风控跳转页、域名被劫持或接口地址失效
          * 都会走到这里；和普通「网络不好」不同，它需要用户检查地址或稍后重试，而不是查网络。
          */
-        val webPageResponse: Boolean = false
+        val webPageResponse: Boolean = false,
+        /**
+         * TLS 握手被拒时对端证书说明的处境，见 [TransportTrustNotice]。null 表示这次失败
+         * 要么不是 TLS 层，要么证据不足以判定 —— 两种都只给笼统提示，不猜。
+         */
+        val trustNotice: TransportTrustNotice? = null
     ) : RefreshFailure
     data class AuthenticationFailure(
         override val message: String,
@@ -81,6 +87,10 @@ fun RefreshFailure.authenticationKind(): AuthenticationFailureKind? =
 /** 这次网络失败是否因为对端返回了网页（HTML）而不是 JSON。 */
 fun RefreshFailure.webPageResponse(): Boolean =
     (this as? RefreshFailure.NetworkFailure)?.webPageResponse == true
+
+/** The certificate verdict carried by this failure, or null when it is not a TLS rejection. */
+fun RefreshFailure.trustNotice(): TransportTrustNotice? =
+    (this as? RefreshFailure.NetworkFailure)?.trustNotice
 
 data class RefreshRequest(
     val accountId: String,

@@ -1,5 +1,7 @@
 package com.balancesentinel.app.data.api
 
+import com.balancesentinel.app.data.network.TransportTrustNotice
+import com.balancesentinel.app.data.network.TransportTrustReader
 import com.balancesentinel.app.data.network.isWebPageResponse
 import javax.net.ssl.SSLException
 
@@ -67,7 +69,16 @@ sealed class ProviderError(
          * 对端用网页（HTML）替代了 JSON。自定义脚本与内置供应商都会遇到：通常是登录页、
          * 风控跳转页或已失效的接口地址。界面据此给出中文说明，而不是抛一句英文的错误。
          */
-        val webPageResponse: Boolean = cause.isWebPageResponse()
+        val webPageResponse: Boolean = cause.isWebPageResponse(),
+        /**
+         * TLS 握手失败时，对端证书说明的处境：上游换证（[TransportTrustNotice.PIN_ROTATION]）
+         * 还是代理插证书（[TransportTrustNotice.PROXY_INTERCEPTION]）。
+         *
+         * 两者要用户做的事完全不同，所以判定在出错的地方一次做完、顺着失败链往下传，
+         * 而不是让 UI 事后去猜。读不出证书链时为 null，退回笼统提示。
+         */
+        val trustNotice: TransportTrustNotice? =
+            if (tlsFailure) TransportTrustReader.noticeFor(cause) else null
     ) : ProviderError(
         provider,
         message = if (hasSslFailure(cause)) {

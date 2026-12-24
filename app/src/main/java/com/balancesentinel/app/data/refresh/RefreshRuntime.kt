@@ -40,7 +40,8 @@ object RefreshRuntime {
                     accountId = accountId,
                     reason = failure.message,
                     authFailureKind = failure.authenticationKind()?.name,
-                    webPageResponse = failure.webPageResponse()
+                    webPageResponse = failure.webPageResponse(),
+                    transportNotice = failure.trustNotice()?.name
                 )
             }
         }

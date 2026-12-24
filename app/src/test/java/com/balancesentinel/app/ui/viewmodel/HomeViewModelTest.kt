@@ -16,6 +16,7 @@ import com.balancesentinel.app.data.model.AccountDraft
 import com.balancesentinel.app.data.model.AccountSaveResult
 import com.balancesentinel.app.data.refresh.AccountRefreshResult
 import com.balancesentinel.app.data.refresh.AuthenticationFailureKind
+import com.balancesentinel.app.data.network.TransportTrustNotice
 import com.balancesentinel.app.data.refresh.RefreshBatchResult
 import com.balancesentinel.app.data.refresh.RefreshFailure
 import com.balancesentinel.app.data.refresh.RefreshGateway
@@ -1357,6 +1358,58 @@ class HomeViewModelTest {
         )
     }
 
+    // Mutation caught: 证书固定失败只说「证书固定或代理」。对端证书属于官方域名是上游换证，
+    // 与代理插证书指向完全不同的下一步，卡片和 toast 都必须分开说。
+    @Test
+    fun `certificate rotation and proxy interception become separate verdicts`() = runBlocking {
+        val rotated = apiKeyManager.addAccount("Rotated", "sk-rotated")
+        val proxied = apiKeyManager.addAccount("Proxied", "sk-proxied")
+        val gateway = RecordingRefreshGateway(
+            AccountRefreshResult.Failed(
+                rotated.id,
+                RefreshFailure.NetworkFailure(
+                    message = "DeepSeek certificate chain is not pinned by this build",
+                    trustNotice = TransportTrustNotice.PIN_ROTATION
+                )
+            ),
+            AccountRefreshResult.Failed(
+                proxied.id,
+                RefreshFailure.NetworkFailure(
+                    message = "TLS handshake rejected (certificate pinning or proxy)",
+                    trustNotice = TransportTrustNotice.PROXY_INTERCEPTION
+                )
+            )
+        )
+        val vm = createViewModel(gateway)
+
+        vm.refreshSingleAccount(rotated.id)
+        vm.refreshSingleAccount(proxied.id)
+
+        val rotatedState = vm.uiState.value.refreshStates.getValue(rotated.id)
+        assertTrue(rotatedState.certificatePinRotated)
+        assertFalse(rotatedState.proxyIntercepted)
+        assertFalse(rotatedState.subscriptionExpired)
+
+        val proxiedState = vm.uiState.value.refreshStates.getValue(proxied.id)
+        assertTrue(proxiedState.proxyIntercepted)
+        assertFalse(proxiedState.certificatePinRotated)
+
+        assertEquals(
+            HomeUiEvent.ShowError(
+                rotated.id,
+                "[Rotated] " + context.getString(R.string.home_query_failed_pin_rotated)
+            ),
+            vm.events.first()
+        )
+        assertEquals(
+            HomeUiEvent.ShowError(
+                proxied.id,
+                "[Proxied] " + context.getString(R.string.home_query_failed_proxy_intercepted)
+            ),
+            vm.events.first()
+        )
+    }
+
     // Mutation caught: 成功刷新后仍留着网页判定，卡片会一直说「接口返回了网页」。
     @Test
     fun `successful refresh clears the web page verdict`() {
@@ -1399,6 +1452,25 @@ class HomeViewModelTest {
 
         val state = vm.uiState.value.refreshStates.getValue(account.id)
         assertTrue(state.webPageResponse)
+    }
+
+    // Mutation caught: 重启后从缓存读回判定时丢掉它，卡片又变回那句笼统提示。
+    @Test
+    fun `cached transport verdict survives a view model rebuild`() {
+        val account = apiKeyManager.addAccount("Cached rotation", "sk-cached-rotation")
+        BalanceWidgetDataStore.markAccountStale(
+            context,
+            account.id,
+            "DeepSeek certificate chain is not pinned by this build",
+            transportNotice = TransportTrustNotice.PIN_ROTATION.name
+        )
+
+        val vm = createViewModel()
+        drainMain()
+
+        val state = vm.uiState.value.refreshStates.getValue(account.id)
+        assertTrue(state.certificatePinRotated)
+        assertEquals(TransportTrustNotice.PIN_ROTATION, state.trustNotice)
     }
 
     private fun subscriptionExpired() = RefreshFailure.AuthenticationFailure(

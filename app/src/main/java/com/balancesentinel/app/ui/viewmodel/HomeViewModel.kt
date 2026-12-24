@@ -15,6 +15,8 @@ import com.balancesentinel.app.data.refresh.RefreshRuntime
 import com.balancesentinel.app.data.refresh.AuthenticationFailureKind
 import com.balancesentinel.app.data.refresh.authenticationKind
 import com.balancesentinel.app.data.refresh.webPageResponse
+import com.balancesentinel.app.data.refresh.trustNotice
+import com.balancesentinel.app.data.network.TransportTrustNotice
 import com.balancesentinel.app.data.api.ProviderType
 import com.balancesentinel.app.data.api.ConfigFieldStorage
 import com.balancesentinel.app.data.api.providers.ProviderConfigs
@@ -404,7 +406,8 @@ class HomeViewModel @JvmOverloads constructor(
         emitSnackbar: Boolean = true,
         cause: Throwable? = null,
         authFailureKind: AuthenticationFailureKind? = null,
-        webPageResponse: Boolean = false
+        webPageResponse: Boolean = false,
+        trustNotice: TransportTrustNotice? = null
     ) {
         if (isCurrentRefresh(account.id, requestId)) {
             val updated = updateRefreshState(account.id, requestId) { state ->
@@ -414,13 +417,14 @@ class HomeViewModel @JvmOverloads constructor(
                     stale = true,
                     errorMessage = message,
                     authFailureKind = authFailureKind,
-                    webPageResponse = webPageResponse
+                    webPageResponse = webPageResponse,
+                    trustNotice = trustNotice
                 )
             }
             if (updated && emitSnackbar) {
                 emitError(
                     account.id,
-                    snackbarMessage(account, message, authFailureKind, webPageResponse)
+                    snackbarMessage(account, message, authFailureKind, webPageResponse, trustNotice)
                 )
             }
         }
@@ -438,17 +442,26 @@ class HomeViewModel @JvmOverloads constructor(
      *
      * The same holds for a page where JSON was required: the raw "Script network request failed"
      * tells the user nothing, while the card already explains what a web page response means.
+     *
+     * A TLS rejection needs the same treatment for the same reason: "certificate pinning or
+     * proxy" is the app admitting it cannot tell which one it was. Once the peer certificate
+     * says which one it is, the toast must say that and nothing vaguer.
      */
     private fun snackbarMessage(
         account: AccountInfo,
         message: String,
         authFailureKind: AuthenticationFailureKind?,
-        webPageResponse: Boolean = false
+        webPageResponse: Boolean = false,
+        trustNotice: TransportTrustNotice? = null
     ): String = when {
         authFailureKind == AuthenticationFailureKind.SUBSCRIPTION_EXPIRED ->
             "[${account.label}] " + getApplication<Application>().getString(R.string.home_query_failed_subscription_expired)
         webPageResponse ->
             "[${account.label}] " + getApplication<Application>().getString(R.string.home_query_failed_web_page)
+        trustNotice == TransportTrustNotice.PIN_ROTATION ->
+            "[${account.label}] " + getApplication<Application>().getString(R.string.home_query_failed_pin_rotated)
+        trustNotice == TransportTrustNotice.PROXY_INTERCEPTION ->
+            "[${account.label}] " + getApplication<Application>().getString(R.string.home_query_failed_proxy_intercepted)
         else -> message
     }
 
@@ -487,7 +500,8 @@ class HomeViewModel @JvmOverloads constructor(
                         stale = false,
                         errorMessage = null,
                         authFailureKind = null,
-                        webPageResponse = false
+                        webPageResponse = false,
+                        trustNotice = null
                     )
                 }
             }
@@ -499,7 +513,8 @@ class HomeViewModel @JvmOverloads constructor(
                     message = message,
                     dataTimestamp = result.dataTimestamp,
                     authFailureKind = result.failure.authenticationKind(),
-                    webPageResponse = result.failure.webPageResponse()
+                    webPageResponse = result.failure.webPageResponse(),
+                    trustNotice = result.failure.trustNotice()
                 )
             }
             is com.balancesentinel.app.data.refresh.AccountRefreshResult.Stale -> {
@@ -554,6 +569,10 @@ class HomeViewModel @JvmOverloads constructor(
     private fun cachedAuthFailureKind(stored: String?): AuthenticationFailureKind? =
         stored?.let { name -> AuthenticationFailureKind.entries.firstOrNull { it.name == name } }
 
+    /** 同 [cachedAuthFailureKind]：缓存里的枚举名可能来自更旧或更新的构建，读不出来就当作没有。 */
+    private fun cachedTrustNotice(stored: String?): TransportTrustNotice? =
+        stored?.let { name -> TransportTrustNotice.entries.firstOrNull { it.name == name } }
+
     /** Project durable cache changes without generating user-facing refresh events. */
     private fun projectBalanceCacheSnapshot(snapshot: BalanceCacheSnapshot) {
         val accounts = readyAccounts() ?: return
@@ -603,6 +622,9 @@ class HomeViewModel @JvmOverloads constructor(
                 )
                 val staleWebPage = failure?.webPageResponse == true ||
                     entries.firstOrNull { it.stale }?.webPageResponse == true
+                val staleTrustNotice = cachedTrustNotice(
+                    failure?.transportNotice ?: entries.firstOrNull { it.stale }?.transportNotice
+                )
                 states[account.id] = state.copy(
                     isLoading = false,
                     lastSuccessAt = if (staleReason == null) {
@@ -612,7 +634,8 @@ class HomeViewModel @JvmOverloads constructor(
                     stale = staleReason != null,
                     errorMessage = staleReason?.let { "[${account.label}] $it" },
                     authFailureKind = staleKind,
-                    webPageResponse = staleWebPage
+                    webPageResponse = staleWebPage,
+                    trustNotice = staleTrustNotice
                 )
             } else if (failure != null) {
                 accountBalances.remove(account.id)
@@ -622,7 +645,8 @@ class HomeViewModel @JvmOverloads constructor(
                     dataTimestamp = null,
                     errorMessage = "[${account.label}] ${failure.reason}",
                     authFailureKind = cachedAuthFailureKind(failure.kind),
-                    webPageResponse = failure.webPageResponse
+                    webPageResponse = failure.webPageResponse,
+                    trustNotice = cachedTrustNotice(failure.transportNotice)
                 )
             } else {
                 accountBalances.remove(account.id)

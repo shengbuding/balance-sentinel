@@ -33,6 +33,10 @@
     <string name="home_query_failed_subscription_expired_hint">API Key 仍然有效，续订后会自动恢复刷新</string>
     <string name="home_query_failed_web_page">接口返回了网页，不是余额数据</string>
     <string name="home_query_failed_web_page_hint">多半是登录页、验证页或跳转页拦截了请求；检查账户的接口地址，或稍后再试</string>
+    <string name="home_query_failed_pin_rotated">对端证书属于 DeepSeek，但不在本版固定值里</string>
+    <string name="home_query_failed_pin_rotated_hint">可能是换了证书或换了节点。先关 VPN 试直连；直连也不行就等应用更新</string>
+    <string name="home_query_failed_proxy_intercepted">证书被中间人替换（多半是 VPN 或抓包代理）</string>
+    <string name="home_query_failed_proxy_intercepted_hint">关掉设置里的「强制 HTTPS」开关即可继续查询</string>
     <string name="home_status_available">可用</string>
     <string name="home_status_insufficient">余额不足</string>
     <string name="home_service_starting">启动中…</string>

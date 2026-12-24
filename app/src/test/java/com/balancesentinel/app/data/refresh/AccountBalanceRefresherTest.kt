@@ -10,6 +10,7 @@ import com.balancesentinel.app.data.api.UnifiedBalance
 import com.balancesentinel.app.data.api.balance.ScriptExecutionException
 import com.balancesentinel.app.data.model.AccountInfo
 import com.balancesentinel.app.data.network.NetworkResponseException
+import com.balancesentinel.app.data.network.TransportTrustNotice
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -214,6 +215,60 @@ class AccountBalanceRefresherTest {
         ).fetch(account()) as BalanceFetchResult.Failure
         assertTrue(rateLimited.failure.retryable)
         assertEquals(17L, rateLimited.failure.retryAfter)
+    }
+
+    // 证书固定失败不该只说「证书固定或代理」：对端证书属于官方域名 = 上游换证，
+    // 属于第三方 = 代理插证书，两种提示指向完全不同的下一步。
+    @Test
+    fun `certificate pin rotation and proxy interception read differently`() = runTest {
+        val rotated = AccountBalanceRefresher(
+            providerResolver = BalanceProviderResolver {
+                RecordingProvider(
+                    ProviderResult.Failure(
+                        ProviderError.NetworkError(
+                            ProviderType.DEEPSEEK,
+                            javax.net.ssl.SSLPeerUnverifiedException(
+                                """
+                                Certificate pinning failure!
+                                  Peer certificate chain:
+                                    sha256/oZ5/lkiQN2drjggEEnNXCIk0xiU/nJEx/+WKUJsllwI=: CN=*.deepseek.com
+                                  Pinned certificates for api.deepseek.com:
+                                    sha256/IS95653JtE1/bNto9qa5E/NHBmBbRDmfaLM+btVVTCk=
+                                """.trimIndent()
+                            )
+                        )
+                    )
+                )
+            }
+        ).fetch(account()) as BalanceFetchResult.Failure
+        assertEquals(
+            "DeepSeek certificate chain is not pinned by this build",
+            rotated.failure.message
+        )
+        assertEquals(TransportTrustNotice.PIN_ROTATION, rotated.failure.trustNotice())
+
+        val proxied = AccountBalanceRefresher(
+            providerResolver = BalanceProviderResolver {
+                RecordingProvider(
+                    ProviderResult.Failure(
+                        ProviderError.NetworkError(
+                            ProviderType.DEEPSEEK,
+                            javax.net.ssl.SSLPeerUnverifiedException(
+                                """
+                                Certificate pinning failure!
+                                  Peer certificate chain:
+                                    sha256/AAAA: CN=proxy.local
+                                  Pinned certificates for api.deepseek.com:
+                                    sha256/IS95653JtE1/bNto9qa5E/NHBmBbRDmfaLM+btVVTCk=
+                                """.trimIndent()
+                            )
+                        )
+                    )
+                )
+            }
+        ).fetch(account()) as BalanceFetchResult.Failure
+        assertEquals("TLS handshake rejected (certificate pinning or proxy)", proxied.failure.message)
+        assertEquals(TransportTrustNotice.PROXY_INTERCEPTION, proxied.failure.trustNotice())
     }
 
     // Mutation caught: flattening a typed provider script failure into a response schema failure.
