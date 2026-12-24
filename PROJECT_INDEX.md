@@ -15,8 +15,8 @@ Generated / 生成日期: 2026-11-15
 - **JDK**: 17
 - **Gradle**: 8.11
 - **Architecture / 架构**: MVVM
-- **Test count / 测试数**: 1,598 Debug + 1,598 Release JVM tests (3 skipped per variant); 71 instrumented `@Test` cases in 20 files
-- **Release / 版本**: v1.5.3 (2026-11-15)
+- **Test count / 测试数**: 1,646 Debug + 1,646 Release JVM tests (3 skipped per variant); 71 instrumented `@Test` cases in 20 files
+- **Release / 版本**: v1.5.4 (2026-12-24)
 
 ---
 
@@ -249,7 +249,7 @@ C:\Users\Administrator\
 
 ---
 
-## 4. Test Map (159 JVM result files, 1,598 tests per build variant + 71 instrumented @Test cases)
+## 4. Test Map (168 JVM result files, 1,646 tests per build variant + 71 instrumented @Test cases)
 
 ### Engine Tests
 | File | What it covers |
