@@ -37,6 +37,25 @@ object WidgetConfigStore {
         getPrefs(context).edit().putString(KEY_CONFIGS, raw).apply()
     }
 
+    /** 账户重定基后，把该账户对应小组件配置的币种从 [from] 迁到 [to]。 */
+    fun migrateCurrency(context: Context, accountId: String, from: String, to: String) {
+        if (from.equals(to, ignoreCase = true)) return
+        val all = getAllConfigs(context).toMutableMap()
+        var changed = false
+        all.replaceAll { _, config ->
+            if (config.accountId == accountId && config.currency.equals(from, ignoreCase = true)) {
+                changed = true
+                config.copy(currency = to)
+            } else {
+                config
+            }
+        }
+        if (changed) {
+            val raw = json.encodeToString(all.mapKeys { it.key.toString() })
+            getPrefs(context).edit().putString(KEY_CONFIGS, raw).apply()
+        }
+    }
+
     fun removeConfig(context: Context, appWidgetId: Int) {
         val all = getAllConfigs(context).toMutableMap()
         all.remove(appWidgetId)

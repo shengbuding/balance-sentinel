@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.balancesentinel.app.R
@@ -47,7 +48,12 @@ import com.balancesentinel.app.data.model.parseUsageDisplayFieldLines
 fun EditAccountDialog(
     account: AccountInfo,
     onDismiss: () -> Unit,
-    onConfirm: (AccountDraft) -> Unit
+    onConfirm: (AccountDraft) -> Unit,
+    conversionAvailable: Boolean = false,
+    conversionEnabled: Boolean = false,
+    conversionSource: String? = null,
+    conversionTarget: String? = null,
+    onToggleConversion: (source: String, target: String, enabled: Boolean) -> Unit = { _, _, _ -> }
 ) {
     var label by remember(account.id, account.revision) { mutableStateOf(account.label) }
     val fields = remember(account.providerType) {
@@ -119,6 +125,16 @@ fun EditAccountDialog(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp)
                 )
+
+                if (conversionAvailable && conversionSource != null && conversionTarget != null) {
+                    ConversionToggleRow(
+                        conversionEnabled = conversionEnabled,
+                        conversionSource = conversionSource,
+                        conversionTarget = conversionTarget,
+                        onToggle = { onToggleConversion(conversionSource, conversionTarget, it) }
+                    )
+                }
+
 
                 ProviderCredentialFields(
                     fields = fields,
@@ -293,4 +309,40 @@ fun EditAccountDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.home_cancel)) }
         }
     )
+}
+
+@Composable
+fun ConversionToggleRow(
+    conversionEnabled: Boolean,
+    conversionSource: String,
+    conversionTarget: String,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.account_conversion_title),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                text = if (conversionEnabled) {
+                    stringResource(R.string.balance_conversion_enabled_label, conversionSource)
+                } else {
+                    stringResource(R.string.balance_conversion_enable, conversionTarget)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = conversionEnabled,
+            onCheckedChange = onToggle,
+            modifier = Modifier.testTag("conversion_switch_dialog")
+        )
+    }
 }

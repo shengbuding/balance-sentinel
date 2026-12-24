@@ -1563,6 +1563,42 @@ class HomeViewModelTest {
             "Retained balance must equal the previously seeded value",
             seeded, retained
         )
+        // A superseded request is not a failure: another refresh owns the account's
+        // freshness, so neither the card row nor the global banner may report it.
+        val refreshState = vm.uiState.value.refreshStates.getValue(account.id)
+        assertFalse(refreshState.isLoading)
+        assertFalse("Superseded result must not claim the data is stale", refreshState.stale)
+        assertNull("Superseded result must not show a card error", refreshState.errorMessage)
+        assertNull("Superseded result must not show a global error", vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun `superseded single-account refresh is not surfaced as an error`() {
+        val account = apiKeyManager.addAccount("Superseded", "sk-superseded")
+        val gateway = RecordingRefreshGateway(
+            committed(account.id, 120.0),
+            AccountRefreshResult.Stale(
+                account.id,
+                RefreshFailure.AccountStale("Refresh result is stale")
+            )
+        )
+        val vm = createViewModel(gateway)
+
+        vm.refreshSingleAccount(account.id)
+        vm.refreshSingleAccount(account.id)
+        drainMain()
+
+        val state = vm.uiState.value
+        val refreshState = state.refreshStates.getValue(account.id)
+        assertFalse(refreshState.isLoading)
+        assertFalse("Superseded result must not claim the data is stale", refreshState.stale)
+        assertNull("Superseded result must not show a card error", refreshState.errorMessage)
+        assertNull("Superseded result must not show a global error", state.errorMessage)
+        assertEquals(
+            "Superseded result must keep the last committed balance",
+            "120.0",
+            state.accountBalances[account.id]?.balanceInfos?.single()?.totalBalance
+        )
     }
 
     // Mutation caught: omitting a failed account from the all-account replacement map.

@@ -43,19 +43,19 @@ class WalletDatabaseTest {
     }
 
     @Test
-    fun `runtime pragma schema is the literal v6 contract`() = runTest {
+    fun `runtime pragma schema is the literal v7 contract`() = runTest {
         assertEquals(EXPECTED_SCHEMA, database.pragmaSchemaSnapshot())
     }
 
     @Test
-    fun `committed Room export is the exact v6 contract`() {
+    fun `committed Room export is the exact v7 contract`() {
         val schemaFile = walletSchemaFile()
         val databaseJson = Json.parseToJsonElement(schemaFile.readText())
             .jsonObject.getValue("database").jsonObject
 
-        assertEquals(6, databaseJson.getValue("version").jsonPrimitive.content.toInt())
+        assertEquals(7, databaseJson.getValue("version").jsonPrimitive.content.toInt())
         assertEquals(
-            "7c987e54a1adfda31edffa69b71a24c9",
+            "da90f6614ad1424abcc81522e6d387bc",
             databaseJson.getValue("identityHash").jsonPrimitive.content
         )
         assertEquals(EXPECTED_SCHEMA, exportedSchemaSnapshot(databaseJson))
@@ -308,15 +308,125 @@ class WalletDatabaseTest {
         }
     }
 
+    @Test
+    fun `migration 6 to 7 adds conversion bookkeeping columns and interval table`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "wallet-v6-to-v7-${System.nanoTime()}.db"
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(name)
+                .callback(object : SupportSQLiteOpenHelper.Callback(6) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL("CREATE TABLE accounts (id TEXT PRIMARY KEY NOT NULL)")
+                        db.execSQL(
+                            """
+                            CREATE TABLE account_alert_settings (
+                                account_id TEXT NOT NULL,
+                                currency TEXT NOT NULL,
+                                balance_alert_enabled INTEGER NOT NULL DEFAULT 0,
+                                change_alert_enabled INTEGER NOT NULL DEFAULT 0,
+                                PRIMARY KEY(account_id, currency)
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            """
+                            CREATE TABLE balance_records (
+                                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                account_id TEXT NOT NULL,
+                                currency TEXT NOT NULL,
+                                recorded_at INTEGER NOT NULL,
+                                total_balance REAL NOT NULL,
+                                granted_balance REAL NOT NULL DEFAULT 0.0,
+                                topped_up_balance REAL NOT NULL DEFAULT 0.0
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            """
+                            CREATE TABLE daily_summaries (
+                                date TEXT NOT NULL,
+                                account_id TEXT NOT NULL,
+                                currency TEXT NOT NULL,
+                                identity_discriminator TEXT NOT NULL DEFAULT '',
+                                generated_at INTEGER NOT NULL,
+                                PRIMARY KEY(date, account_id, currency, identity_discriminator)
+                            )
+                            """.trimIndent()
+                        )
+                    }
+
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build()
+        )
+        try {
+            val sqlite = helper.writableDatabase
+            sqlite.execSQL("INSERT INTO accounts(id) VALUES ('a1')")
+            sqlite.execSQL(
+                "INSERT INTO balance_records(account_id, currency, recorded_at, total_balance) " +
+                    "VALUES ('a1', 'USD', 1, 10.0)"
+            )
+
+            WalletDatabase.MIGRATION_6_7.migrate(sqlite)
+
+            assertEquals(
+                2L,
+                matchedColumnCount(
+                    sqlite,
+                    "account_alert_settings",
+                    listOf("balance_alert_threshold", "change_alert_threshold")
+                )
+            )
+            assertEquals(
+                4L,
+                matchedColumnCount(
+                    sqlite,
+                    "balance_records",
+                    listOf("source_amount", "source_currency", "fx_rate", "fx_date")
+                )
+            )
+            assertEquals(
+                4L,
+                matchedColumnCount(
+                    sqlite,
+                    "daily_summaries",
+                    listOf("source_amount", "source_currency", "fx_rate", "fx_date")
+                )
+            )
+            assertEquals(
+                1L,
+                queryLong(
+                    sqlite,
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' " +
+                        "AND name = 'account_conversion_intervals'"
+                )
+            )
+            assertEquals(
+                1L,
+                queryLong(
+                    sqlite,
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' " +
+                        "AND name = 'index_account_conversion_intervals_account_id'"
+                )
+            )
+            assertEquals(10.0, queryDouble(sqlite, "SELECT total_balance FROM balance_records"), 0.0)
+        } finally {
+            helper.close()
+            context.deleteDatabase(name)
+        }
+    }
+
     companion object {
         private val EXPECTED_SCHEMA = """
-            account_alert_settings|account_id:TEXT:1:<null>:1,currency:TEXT:1:<null>:2,balance_alert_enabled:INTEGER:1:0:0,change_alert_enabled:INTEGER:1:0:0||account_id->accounts(id):CASCADE:NO ACTION
+            account_alert_settings|account_id:TEXT:1:<null>:1,currency:TEXT:1:<null>:2,balance_alert_enabled:INTEGER:1:0:0,change_alert_enabled:INTEGER:1:0:0,balance_alert_threshold:REAL:0:NULL:0,change_alert_threshold:REAL:0:NULL:0||account_id->accounts(id):CASCADE:NO ACTION
+            account_conversion_intervals|account_id:TEXT:1:<null>:1,seq:INTEGER:1:<null>:2,source_currency:TEXT:1:<null>:0,target_currency:TEXT:1:<null>:0,started_at:INTEGER:1:<null>:0,frozen_at:INTEGER:0:NULL:0|index_account_conversion_intervals_account_id:0:account_id|account_id->accounts(id):CASCADE:NO ACTION
             accounts|id:TEXT:1:<null>:1,display_order:INTEGER:1:<null>:0,label:TEXT:1:<null>:0,provider_type:TEXT:1:<null>:0,provider_config_json:TEXT:1:'{}':0,active_credential_generation:TEXT:1:<null>:0,revision:INTEGER:1:0:0,state:TEXT:1:'PENDING':0,legacy_storage_id:TEXT:0:NULL:0,created_at:INTEGER:1:<null>:0,updated_at:INTEGER:1:<null>:0|index_accounts_display_order:0:display_order,index_accounts_legacy_storage_id:1:legacy_storage_id|
             alert_runtime_state|account_id:TEXT:1:<null>:1,currency:TEXT:1:<null>:2,last_alerted_balance:REAL:0:NULL:0,anchor_balance:REAL:0:NULL:0,anchor_at:INTEGER:0:NULL:0,last_change_alerted_balance:REAL:0:NULL:0,last_change_alerted_at:INTEGER:0:NULL:0||account_id->accounts(id):CASCADE:NO ACTION
             app_metadata|id:INTEGER:1:0:1,local_revision:INTEGER:1:0:0,active_data_generation:TEXT:1:'LEGACY':0,legacy_migration_stage:TEXT:1:'NONE':0,updated_at:INTEGER:1:<null>:0||
             app_settings|id:INTEGER:1:0:1,background_refresh_interval_seconds:INTEGER:0:900:0,foreground_monitoring_interval_seconds:INTEGER:1:30:0,alert_enabled:INTEGER:1:0:0,alert_threshold:REAL:1:0.0:0,change_alert_enabled:INTEGER:1:0:0,change_alert_threshold:REAL:1:0.0:0,change_alert_period_minutes:INTEGER:1:0:0,log_max_entries:INTEGER:1:100:0,snooze_duration_minutes:INTEGER:1:60:0,show_total_balance_in_notification:INTEGER:1:1:0,updated_at:INTEGER:1:<null>:0,notification_total_display_order:INTEGER:1:0:0||
-            balance_records|id:INTEGER:1:<null>:1,account_id:TEXT:1:<null>:0,currency:TEXT:1:<null>:0,recorded_at:INTEGER:1:<null>:0,total_balance:REAL:1:<null>:0,granted_balance:REAL:1:0.0:0,topped_up_balance:REAL:1:0.0:0,source:TEXT:1:'REFRESH':0,migration_operation_id:TEXT:0:NULL:0,migration_source_ordinal:INTEGER:0:NULL:0|index_balance_records_account_id_currency_recorded_at_id:0:account_id+currency+recorded_at+id,index_balance_records_migration_operation_id_migration_source_ordinal:1:migration_operation_id+migration_source_ordinal,index_balance_records_recorded_at_id:0:recorded_at+id|account_id->accounts(id):CASCADE:NO ACTION
-            daily_summaries|date:TEXT:1:<null>:1,account_id:TEXT:1:<null>:2,currency:TEXT:1:<null>:3,open_balance:REAL:1:<null>:0,close_balance:REAL:1:<null>:0,consumed_balance:REAL:1:<null>:0,topped_up_balance:REAL:1:<null>:0,granted_balance:REAL:1:0.0:0,average_balance:REAL:1:<null>:0,sample_count:INTEGER:1:<null>:0,topped_up_balance_close:REAL:1:0.0:0,granted_balance_close:REAL:1:0.0:0,generated_at:INTEGER:1:<null>:0,identity_discriminator:TEXT:1:'':4,migration_operation_id:TEXT:0:NULL:0,migration_source_ordinal:INTEGER:0:NULL:0|index_daily_summaries_account_id_currency_date:0:account_id+currency+date,index_daily_summaries_migration_operation_id_migration_source_ordinal:1:migration_operation_id+migration_source_ordinal|account_id->accounts(id):CASCADE:NO ACTION
+            balance_records|id:INTEGER:1:<null>:1,account_id:TEXT:1:<null>:0,currency:TEXT:1:<null>:0,recorded_at:INTEGER:1:<null>:0,total_balance:REAL:1:<null>:0,granted_balance:REAL:1:0.0:0,topped_up_balance:REAL:1:0.0:0,source:TEXT:1:'REFRESH':0,migration_operation_id:TEXT:0:NULL:0,migration_source_ordinal:INTEGER:0:NULL:0,source_amount:REAL:0:NULL:0,source_currency:TEXT:0:NULL:0,fx_rate:REAL:0:NULL:0,fx_date:TEXT:0:NULL:0|index_balance_records_account_id_currency_recorded_at_id:0:account_id+currency+recorded_at+id,index_balance_records_migration_operation_id_migration_source_ordinal:1:migration_operation_id+migration_source_ordinal,index_balance_records_recorded_at_id:0:recorded_at+id|account_id->accounts(id):CASCADE:NO ACTION
+            daily_summaries|date:TEXT:1:<null>:1,account_id:TEXT:1:<null>:2,currency:TEXT:1:<null>:3,open_balance:REAL:1:<null>:0,close_balance:REAL:1:<null>:0,consumed_balance:REAL:1:<null>:0,topped_up_balance:REAL:1:<null>:0,granted_balance:REAL:1:0.0:0,average_balance:REAL:1:<null>:0,sample_count:INTEGER:1:<null>:0,topped_up_balance_close:REAL:1:0.0:0,granted_balance_close:REAL:1:0.0:0,generated_at:INTEGER:1:<null>:0,identity_discriminator:TEXT:1:'':4,migration_operation_id:TEXT:0:NULL:0,migration_source_ordinal:INTEGER:0:NULL:0,source_amount:REAL:0:NULL:0,source_currency:TEXT:0:NULL:0,fx_rate:REAL:0:NULL:0,fx_date:TEXT:0:NULL:0|index_daily_summaries_account_id_currency_date:0:account_id+currency+date,index_daily_summaries_migration_operation_id_migration_source_ordinal:1:migration_operation_id+migration_source_ordinal|account_id->accounts(id):CASCADE:NO ACTION
             download_operations|id:TEXT:1:<null>:1,owner_id:TEXT:1:<null>:0,tag:TEXT:1:<null>:0,source_url:TEXT:1:<null>:0,temporary_path:TEXT:1:<null>:0,target_path:TEXT:1:<null>:0,state:TEXT:1:'QUEUED':0,downloaded_bytes:INTEGER:1:0:0,total_bytes:INTEGER:0:NULL:0,error_code:TEXT:0:NULL:0,error_message:TEXT:0:NULL:0,active_tag:TEXT:0:NULL:0,active_target_path:TEXT:0:NULL:0,created_at:INTEGER:1:<null>:0,updated_at:INTEGER:1:<null>:0,completed_at:INTEGER:0:NULL:0|index_download_operations_active_tag:1:active_tag,index_download_operations_active_target_path:1:active_target_path|
             event_logs|id:INTEGER:1:<null>:1,account_id:TEXT:0:NULL:0,refresh_run_id:TEXT:0:NULL:0,event_type:TEXT:1:<null>:0,total_balance_text:TEXT:1:'':0,currency_text:TEXT:1:'':0,is_available:INTEGER:1:0:0,granted_balance_text:TEXT:1:'':0,topped_up_balance_text:TEXT:1:'':0,recorded_at:INTEGER:1:<null>:0,message:TEXT:1:'':0,interval_seconds:INTEGER:0:NULL:0,expected_at:INTEGER:0:NULL:0,alarm_method:TEXT:0:NULL:0,miss_reason:TEXT:0:NULL:0,migration_operation_id:TEXT:0:NULL:0,migration_source_ordinal:INTEGER:0:NULL:0,legacy_source_id:INTEGER:0:NULL:0|index_event_logs_migration_operation_id_migration_source_ordinal:1:migration_operation_id+migration_source_ordinal,index_event_logs_recorded_at_id:0:recorded_at+id|account_id->accounts(id):CASCADE:NO ACTION,refresh_run_id->refresh_runs(id):SET NULL:NO ACTION
             maintenance_checkpoint|id:INTEGER:1:0:1,last_completed_date:TEXT:0:NULL:0,zone_id:TEXT:1:'UTC':0,last_success_at:INTEGER:0:NULL:0||
@@ -438,8 +548,8 @@ private suspend fun WalletDatabase.pragmaSchemaSnapshot(): String = withContext(
 private fun walletSchemaFile(): File {
     val root = File(System.getProperty("user.dir"))
     return listOf(
-        File(root, "app/schemas/com.balancesentinel.app.data.local.WalletDatabase/6.json"),
-        File(root, "schemas/com.balancesentinel.app.data.local.WalletDatabase/6.json")
+        File(root, "app/schemas/com.balancesentinel.app.data.local.WalletDatabase/7.json"),
+        File(root, "schemas/com.balancesentinel.app.data.local.WalletDatabase/7.json")
     ).first { it.isFile }
 }
 
@@ -516,3 +626,16 @@ private fun queryText(database: SupportSQLiteDatabase, sql: String): String =
         check(cursor.moveToFirst())
         cursor.getString(0)
     }
+
+private fun matchedColumnCount(
+    database: SupportSQLiteDatabase,
+    table: String,
+    names: List<String>
+): Long = database.query("PRAGMA table_info(`$table`)").use { cursor ->
+    val nameIndex = cursor.getColumnIndexOrThrow("name")
+    var count = 0L
+    while (cursor.moveToNext()) {
+        if (cursor.getString(nameIndex) in names) count++
+    }
+    count
+}

@@ -7,6 +7,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.balancesentinel.app.data.local.account.AccountDao
 import com.balancesentinel.app.data.local.account.AccountEntity
+import com.balancesentinel.app.data.local.conversion.AccountConversionIntervalDao
+import com.balancesentinel.app.data.local.conversion.AccountConversionIntervalEntity
 import com.balancesentinel.app.data.local.history.BalanceRecordEntity
 import com.balancesentinel.app.data.local.history.DailySummaryEntity
 import com.balancesentinel.app.data.local.history.HistoryDao
@@ -48,6 +50,7 @@ import com.balancesentinel.app.data.local.usage.UsageSnapshotEntity
         NotificationWalletSelectionEntity::class,
         AlertRuntimeStateEntity::class,
         SnoozeStateEntity::class,
+        AccountConversionIntervalEntity::class,
         BalanceRecordEntity::class,
         DailySummaryEntity::class,
         UsageSnapshotEntity::class,
@@ -60,7 +63,7 @@ import com.balancesentinel.app.data.local.usage.UsageSnapshotEntity
         MonitoringStateEntity::class,
         MonitoringSessionEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 @TypeConverters(DatabaseConverters::class)
@@ -70,6 +73,7 @@ abstract class WalletDatabase : RoomDatabase() {
     abstract fun appMetadataDao(): AppMetadataDao
     abstract fun appSettingsDao(): AppSettingsDao
     abstract fun settingsDao(): SettingsDao
+    abstract fun accountConversionIntervalDao(): AccountConversionIntervalDao
     abstract fun historyDao(): HistoryDao
     abstract fun usageDao(): UsageDao
     abstract fun eventLogDao(): EventLogDao
@@ -80,7 +84,7 @@ abstract class WalletDatabase : RoomDatabase() {
     abstract fun monitoringSessionDao(): MonitoringSessionDao
 
     companion object {
-        const val VERSION = 6
+        const val VERSION = 7
 
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(database: SupportSQLiteDatabase) {
@@ -196,6 +200,60 @@ abstract class WalletDatabase : RoomDatabase() {
                 database.execSQL(
                     "ALTER TABLE `app_settings` " +
                         "ADD COLUMN `notification_total_display_order` INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+        }
+
+        val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "ALTER TABLE `account_alert_settings` ADD COLUMN `balance_alert_threshold` REAL DEFAULT NULL"
+                )
+                database.execSQL(
+                    "ALTER TABLE `account_alert_settings` ADD COLUMN `change_alert_threshold` REAL DEFAULT NULL"
+                )
+                database.execSQL(
+                    "ALTER TABLE `balance_records` ADD COLUMN `source_amount` REAL DEFAULT NULL"
+                )
+                database.execSQL(
+                    "ALTER TABLE `balance_records` ADD COLUMN `source_currency` TEXT DEFAULT NULL"
+                )
+                database.execSQL(
+                    "ALTER TABLE `balance_records` ADD COLUMN `fx_rate` REAL DEFAULT NULL"
+                )
+                database.execSQL(
+                    "ALTER TABLE `balance_records` ADD COLUMN `fx_date` TEXT DEFAULT NULL"
+                )
+                database.execSQL(
+                    "ALTER TABLE `daily_summaries` ADD COLUMN `source_amount` REAL DEFAULT NULL"
+                )
+                database.execSQL(
+                    "ALTER TABLE `daily_summaries` ADD COLUMN `source_currency` TEXT DEFAULT NULL"
+                )
+                database.execSQL(
+                    "ALTER TABLE `daily_summaries` ADD COLUMN `fx_rate` REAL DEFAULT NULL"
+                )
+                database.execSQL(
+                    "ALTER TABLE `daily_summaries` ADD COLUMN `fx_date` TEXT DEFAULT NULL"
+                )
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `account_conversion_intervals` (
+                        `account_id` TEXT NOT NULL,
+                        `seq` INTEGER NOT NULL,
+                        `source_currency` TEXT NOT NULL,
+                        `target_currency` TEXT NOT NULL,
+                        `started_at` INTEGER NOT NULL,
+                        `frozen_at` INTEGER DEFAULT NULL,
+                        PRIMARY KEY(`account_id`, `seq`),
+                        FOREIGN KEY(`account_id`) REFERENCES `accounts`(`id`)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_account_conversion_intervals_account_id` " +
+                        "ON `account_conversion_intervals` (`account_id`)"
                 )
             }
         }

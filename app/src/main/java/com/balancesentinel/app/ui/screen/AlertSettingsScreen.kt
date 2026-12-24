@@ -649,6 +649,16 @@ private fun AccountAlertCard(
                                 changeEnabled = enabled
                             )
                             onToggle()
+                        },
+                        perBalanceThreshold = configured?.balanceAlertThreshold,
+                        perChangeThreshold = configured?.changeAlertThreshold,
+                        onThresholdCommit = { balanceThreshold, changeThreshold ->
+                            viewModel.setAccountAlertThreshold(
+                                account.id,
+                                currency,
+                                balanceThreshold,
+                                changeThreshold
+                            )
                         }
                     )
                 }
@@ -675,7 +685,10 @@ private fun CurrencyAlertRow(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onBalanceToggle: (Boolean) -> Unit,
-    onChangeToggle: (Boolean) -> Unit
+    onChangeToggle: (Boolean) -> Unit,
+    perBalanceThreshold: Double? = null,
+    perChangeThreshold: Double? = null,
+    onThresholdCommit: (Double?, Double?) -> Unit = { _, _ -> }
 ) {
     val enabledState = stringResource(R.string.accessibility_enabled)
     val disabledState = stringResource(R.string.accessibility_disabled)
@@ -751,6 +764,41 @@ private fun CurrencyAlertRow(
                         stateDescription = if (changeEnabled) enabledState else disabledState
                     }
                 )
+            }
+        }
+
+        // 每账户阈值（留空 = 回退全局阈值）
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            var balanceText by remember(perBalanceThreshold) {
+                mutableStateOf(perBalanceThreshold?.toString() ?: "")
+            }
+            var changeText by remember(perChangeThreshold) {
+                mutableStateOf(perChangeThreshold?.toString() ?: "")
+            }
+            OutlinedTextField(
+                value = balanceText,
+                onValueChange = { balanceText = it },
+                label = { Text(stringResource(R.string.alert_settings_balance_threshold_short), maxLines = 1) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.weight(1f).testTag("balance_threshold_$currency")
+            )
+            OutlinedTextField(
+                value = changeText,
+                onValueChange = { changeText = it },
+                label = { Text(stringResource(R.string.alert_settings_change_threshold_short), maxLines = 1) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.weight(1f).testTag("change_threshold_$currency")
+            )
+            TextButton(onClick = {
+                onThresholdCommit(balanceText.toDoubleOrNull(), changeText.toDoubleOrNull())
+            }) {
+                Text(stringResource(R.string.alert_settings_threshold_save))
             }
         }
 

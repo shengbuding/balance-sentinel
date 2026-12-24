@@ -7,6 +7,8 @@ import android.content.Intent
 import com.balancesentinel.app.data.api.BalanceEntry
 import com.balancesentinel.app.data.api.PERCENTAGE_CURRENCY
 import com.balancesentinel.app.data.api.cache.ProviderCache
+import com.balancesentinel.app.data.conversion.AccountConversionRepository
+import com.balancesentinel.app.data.conversion.ConversionContext
 import com.balancesentinel.app.data.model.AccountInfo
 import com.balancesentinel.app.data.model.RawRecord
 import com.balancesentinel.app.data.model.RefreshLogEntry
@@ -45,6 +47,7 @@ class RefreshResultCommitter(
         RoomRefreshPersistence(WalletDatabaseProvider.get(context)),
     private val afterPersistenceWrite: () -> Unit = {},
     private val runRecorder: RefreshRunRecorder? = null,
+    private val conversionRepository: AccountConversionRepository = AccountConversionRepository(context),
     private val staleProjection: suspend (String, RefreshFailure) -> AccountRefreshResult =
         { accountId, failure -> AccountRefreshResult.Failed(accountId, failure) }
 ) : RefreshCommitter {
@@ -105,18 +108,23 @@ class RefreshResultCommitter(
                 return@withMutationSuspend recordTerminal(request, stale(request.accountId))
             }
 
+            val conversion = resolveConversion(account.id)
+            val effectiveBalances = fetched.balance.balances.map { entry ->
+                conversion?.convert(entry) ?: entry
+            }
+            val effective = fetched.balance.copy(balances = effectiveBalances)
             try {
                 val rawTimestamp = wallClock()
                 val rawBatch = fetched.balance.balances.map { entry ->
-                    entry.toRawRecord(account.id, rawTimestamp)
+                    entry.toRawRecord(account.id, rawTimestamp, conversion)
                 }
-                val logs = fetched.balance.balances.map { entry ->
-                    entry.toRefreshLog(request.trigger, account, fetched.balance.isAvailable, fetched.completedAt)
+                val logs = effectiveBalances.map { entry ->
+                    entry.toRefreshLog(request.trigger, account, effective.isAvailable, fetched.completedAt)
                 }
                 val usage = UsageSnapshot(account.id, fetched.completedAt, records = emptyList())
                 val committed = AccountRefreshResult.Committed(
                     request.accountId,
-                    fetched.balance,
+                    effective,
                     fetched.completedAt
                 )
                 RefreshDiagnostics.record(
@@ -163,7 +171,7 @@ class RefreshResultCommitter(
 
                 // Cache/widget state is published only after the durable Room transaction succeeds.
                 try {
-                    providerCache.put(account.providerType, account.id, fetched.balance)
+                    providerCache.put(account.providerType, account.id, effective)
                 } catch (_: Exception) {
                     // Provider cache is a best-effort optimization and must not
                     // prevent the durable widget projection from being published.
@@ -172,8 +180,8 @@ class RefreshResultCommitter(
                     BalanceWidgetDataStore.replaceAccountBalances(
                         context,
                         account.id,
-                        fetched.balance.balances.map { entry ->
-                            entry.toWidgetBalance(account, fetched.balance.isAvailable, fetched.completedAt)
+                        effectiveBalances.map { entry ->
+                            entry.toWidgetBalance(account, effective.isAvailable, fetched.completedAt)
                         }
                     )
                     afterPersistenceWrite()
@@ -189,11 +197,11 @@ class RefreshResultCommitter(
                 return@withMutationSuspend recordFailure(request, RefreshFailure.PersistenceFailure("Refresh data could not be saved"))
             }
 
-            fetched.balance.balances.forEach { entry ->
+            effectiveBalances.forEach { entry ->
                 runCatching { alertDispatcher.check(account, entry) }
             }
             runCatching { widgetRedrawNotifier.notifyRedraw() }
-            AccountRefreshResult.Committed(request.accountId, fetched.balance, fetched.completedAt)
+            AccountRefreshResult.Committed(request.accountId, effective, fetched.completedAt)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -243,7 +251,14 @@ class RefreshResultCommitter(
         lastUpdated = completedAt
     )
 
-    private fun BalanceEntry.toRawRecord(accountId: String, timestamp: Long): RawRecord {
+    private suspend fun resolveConversion(accountId: String): ConversionContext? =
+        runCatching { conversionRepository.context(accountId) }.getOrNull()
+
+    private fun BalanceEntry.toRawRecord(
+        accountId: String,
+        timestamp: Long,
+        conversion: ConversionContext?
+    ): RawRecord {
         if (currency == PERCENTAGE_CURRENCY && quota != null) {
             // The legacy three numeric columns are retained as a compact history
             // transport for quota windows: monthly, weekly, rolling 5h.
@@ -254,6 +269,21 @@ class RefreshResultCommitter(
                 totalBalance = quota.remaining("monthly").toFloat(),
                 grantedBalance = quota.remaining("weekly").toFloat(),
                 toppedUpBalance = quota.remaining("rolling_5h").toFloat()
+            )
+        }
+        if (conversion != null && conversion.appliesTo(this)) {
+            val effective = conversion.convert(this)
+            return RawRecord(
+                accountId = accountId,
+                timestamp = timestamp,
+                currency = effective.currency,
+                totalBalance = effective.totalBalance.toFloat(),
+                grantedBalance = effective.grantedBalance?.toFloat() ?: 0f,
+                toppedUpBalance = effective.toppedUpBalance?.toFloat() ?: 0f,
+                sourceAmount = totalBalance.toFloat(),
+                sourceCurrency = currency.uppercase(),
+                fxRate = conversion.rate.usdToCny.toDouble(),
+                fxDate = conversion.rate.rateDate
             )
         }
         return RawRecord(

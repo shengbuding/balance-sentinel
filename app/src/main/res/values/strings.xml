@@ -905,4 +905,10 @@
     <string name="console_save_failed">保存失败：%1$s</string>
     <string name="console_clip_debug_info">调试信息</string>
     <string name="console_clip_api_log">API 日志</string>
+    <string name="alert_settings_balance_threshold_short">余额阈值</string>
+    <string name="alert_settings_change_threshold_short">变化阈值</string>
+    <string name="alert_settings_threshold_save">保存</string>
+    <string name="balance_conversion_enabled_label">已折算为 %1$s（关闭回到原币）</string>
+    <string name="balance_conversion_enable">折算为 %1$s 参与全部功能</string>
+    <string name="account_conversion_title">货币转换</string>
 </resources>

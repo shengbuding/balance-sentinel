@@ -100,7 +100,9 @@ data class HomeUiState(
     val showTotalBalanceInNotification: Boolean = true,
     val notificationTotalDisplayOrder: Int = 0,
     val accountAlertSettings: List<com.balancesentinel.app.data.local.settings.AccountAlertSettingEntity> = emptyList(),
-    val notificationSelections: List<com.balancesentinel.app.data.local.settings.NotificationWalletSelectionEntity> = emptyList()
+    val notificationSelections: List<com.balancesentinel.app.data.local.settings.NotificationWalletSelectionEntity> = emptyList(),
+    /** 已开启人民币/美元互转的账户 id 集合。 */
+    val conversionEnabledAccounts: Set<String> = emptySet()
 )
 
 class HomeViewModel @JvmOverloads constructor(
@@ -125,6 +127,8 @@ class HomeViewModel @JvmOverloads constructor(
         )
     private val mutationCoordinator: AccountMutationCoordinator = injectedAccountMutationCoordinator
         ?: AccountLifecycleManager(application).mutationCoordinator()
+    private val conversionRepository =
+        com.balancesentinel.app.data.conversion.AccountConversionRepository(application)
     private var accountCollectionJob: Job? = null
     private var latestBalanceSnapshot = BalanceCacheSnapshot(emptyList(), emptyList())
     private val refreshCacheBaselines = mutableMapOf<String, RefreshCacheBaseline>()
@@ -159,6 +163,40 @@ class HomeViewModel @JvmOverloads constructor(
         checkMissedRefreshes()
         loadStatusSummary()
         scheduleMidnightAndCheckSummary()
+    }
+
+    /** 由界面在进入首页时调用，刷新各账户的互转开关状态。 */
+    fun refreshConversionStates() {
+        viewModelScope.launch {
+            val enabled = _uiState.value.accounts.mapNotNull { account ->
+                runCatching { conversionRepository.active(account.id) }.getOrNull()?.let { account.id }
+            }.toSet()
+            _uiState.value = _uiState.value.copy(conversionEnabledAccounts = enabled)
+        }
+    }
+
+    /** 每张钱包卡片的「人民币/美元互转」开关。 */
+    fun setConversion(accountId: String, source: String, target: String, enabled: Boolean) {
+        viewModelScope.launch {
+            if (enabled) {
+                val result = conversionRepository.enable(accountId, source, target)
+                if (result is com.balancesentinel.app.data.conversion.ConversionToggleResult.Enabled) {
+                    com.balancesentinel.app.widget.WidgetConfigStore.migrateCurrency(
+                        getApplication(), accountId, source, target
+                    )
+                }
+            } else {
+                val active = conversionRepository.active(accountId)
+                conversionRepository.disable(accountId)
+                if (active != null) {
+                    com.balancesentinel.app.widget.WidgetConfigStore.migrateCurrency(
+                        getApplication(), accountId, active.targetCurrency, active.sourceCurrency
+                    )
+                }
+            }
+            refreshConversionStates()
+            refreshSingleAccount(accountId)
+        }
     }
 
     private fun observeBalanceCache() {
@@ -465,14 +503,20 @@ class HomeViewModel @JvmOverloads constructor(
                 )
             }
             is com.balancesentinel.app.data.refresh.AccountRefreshResult.Stale -> {
-                markRefreshFailure(
-                    account = account,
-                    requestId = requestId,
-                    message = result.failure.message,
-                    emitSnackbar = false,
-                    authFailureKind = result.failure.authenticationKind(),
-                    webPageResponse = result.failure.webPageResponse()
-                )
+                // Stale means another refresh (the foreground service loop, a widget
+                // refresh, or an account mutation) took over this account while this
+                // request was in flight; the newer owner commits the fresher data.
+                // Reporting the superseded request as a failure would paint an error
+                // the user cannot act on -- e.g. the refresh fired by flipping the
+                // currency-conversion switch racing the 30s service cadence.
+                // Keep the cached balance and only release the loading flag.
+                //
+                // The payload is always RefreshFailure.AccountStale("Refresh result is
+                // stale"), never a transport or auth verdict, so there is no web-page
+                // hint to carry over from the commit-time failure path here.
+                updateRefreshState(account.id, requestId) { state ->
+                    state.copy(isLoading = false)
+                }
             }
             is com.balancesentinel.app.data.refresh.AccountRefreshResult.Skipped -> {
                 val message = "[${account.label}] ${result.reason}"
@@ -944,7 +988,37 @@ class HomeViewModel @JvmOverloads constructor(
                     accountId,
                     currency,
                     balanceEnabled ?: existing?.balanceAlertEnabled ?: current.appSettings.alertEnabled,
-                    changeEnabled ?: existing?.changeAlertEnabled ?: current.appSettings.changeAlertEnabled
+                    changeEnabled ?: existing?.changeAlertEnabled ?: current.appSettings.changeAlertEnabled,
+                    existing?.balanceAlertThreshold,
+                    existing?.changeAlertThreshold
+                )
+                current.copy(
+                    accountAlertSettings = current.accountAlertSettings
+                        .filterNot { it.accountId == accountId && it.currency == currency } + updated
+                )
+            }
+        }
+    }
+
+    /** 设置某账户某币种的独立告警阈值；传 null 表示回退全局阈值。 */
+    fun setAccountAlertThreshold(
+        accountId: String,
+        currency: String,
+        balanceThreshold: Double?,
+        changeThreshold: Double?
+    ) {
+        viewModelScope.launch {
+            settingsRepository.updateSnapshot { current ->
+                val existing = current.accountAlert(accountId, currency)
+                val base = existing ?: com.balancesentinel.app.data.local.settings.AccountAlertSettingEntity(
+                    accountId,
+                    currency,
+                    current.appSettings.alertEnabled,
+                    current.appSettings.changeAlertEnabled
+                )
+                val updated = base.copy(
+                    balanceAlertThreshold = balanceThreshold,
+                    changeAlertThreshold = changeThreshold
                 )
                 current.copy(
                     accountAlertSettings = current.accountAlertSettings

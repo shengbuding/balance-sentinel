@@ -19,7 +19,8 @@ object WalletDatabaseProvider {
             WalletDatabase.MIGRATION_2_3,
             WalletDatabase.MIGRATION_3_4,
             WalletDatabase.MIGRATION_4_5,
-            WalletDatabase.MIGRATION_5_6
+            WalletDatabase.MIGRATION_5_6,
+            WalletDatabase.MIGRATION_6_7
         )
             .build().also { instance = it }
     }

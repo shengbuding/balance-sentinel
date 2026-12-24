@@ -32,7 +32,11 @@ class RoomRefreshPersistence(private val database: WalletDatabase) {
                     totalBalance = it.totalBalance.toDouble(),
                     grantedBalance = it.grantedBalance.toDouble(),
                     toppedUpBalance = it.toppedUpBalance.toDouble(),
-                    source = BalanceRecordSource.REFRESH
+                    source = BalanceRecordSource.REFRESH,
+                    sourceAmount = it.sourceAmount?.toDouble(),
+                    sourceCurrency = it.sourceCurrency?.uppercase(),
+                    fxRate = it.fxRate,
+                    fxDate = it.fxDate
                 )
             })
         }
