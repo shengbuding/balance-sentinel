@@ -275,7 +275,9 @@ object BalanceWidgetDataStore {
         context: Context,
         accountId: String,
         reason: String,
-        authFailureKind: String? = null
+        authFailureKind: String? = null,
+        /** [com.balancesentinel.app.data.network.TransportTrustNotice] name, TLS rejections only. */
+        transportNotice: String? = null
     ) {
         synchronized(STORE_LOCK) {
             val prefs = getPrefs(context)
@@ -285,7 +287,8 @@ object BalanceWidgetDataStore {
                     balance.copy(
                         stale = true,
                         staleReason = reason,
-                        staleKind = authFailureKind
+                        staleKind = authFailureKind,
+                        transportNotice = transportNotice
                     )
                 } else {
                     balance
@@ -296,7 +299,8 @@ object BalanceWidgetDataStore {
                 accountId = accountId,
                 reason = reason,
                 failedAt = System.currentTimeMillis(),
-                kind = authFailureKind
+                kind = authFailureKind,
+                transportNotice = transportNotice
             )
             check(prefs.edit().putString(KEY_BALANCES, json.encodeToString(projected))
                 .putFailures(failures)
@@ -329,6 +333,12 @@ data class AccountBalance(
      * cached payload stays readable when an older build or a new enum case is involved.
      */
     val staleKind: String? = null,
+    /**
+     * [com.balancesentinel.app.data.network.TransportTrustNotice] name when the stale reason was a
+     * TLS rejection. Stored as a string for the same reason as [staleKind]: the cache must stay
+     * readable across builds that know different enum cases.
+     */
+    val transportNotice: String? = null,
     val displayFields: Map<String, String> = emptyMap(),
     val quota: com.balancesentinel.app.data.api.QuotaSnapshot? = null
 )
@@ -339,7 +349,9 @@ data class AccountBalanceFailure(
     val reason: String,
     val failedAt: Long,
     /** [AuthenticationFailureKind] name when the failure was an authentication rejection. */
-    val kind: String? = null
+    val kind: String? = null,
+    /** [com.balancesentinel.app.data.network.TransportTrustNotice] name for TLS rejections. */
+    val transportNotice: String? = null
 )
 
 data class BalanceCacheSnapshot(

@@ -1,5 +1,7 @@
 package com.balancesentinel.app.data.api
 
+import com.balancesentinel.app.data.network.TransportTrustNotice
+import com.balancesentinel.app.data.network.TransportTrustReader
 import javax.net.ssl.SSLException
 
 private fun hasSslFailure(error: Throwable): Boolean {
@@ -61,7 +63,16 @@ sealed class ProviderError(
          * 都会走到这里；普通超时和 DNS 失败不会。用户报「开了 VPN 就刷不出来」时，
          * 这是唯一能把这几种原因和「网络不好」区分开的信号。
          */
-        val tlsFailure: Boolean = hasSslFailure(cause)
+        val tlsFailure: Boolean = hasSslFailure(cause),
+        /**
+         * TLS 握手失败时，对端证书说明的处境：上游换证（[TransportTrustNotice.PIN_ROTATION]）
+         * 还是代理插证书（[TransportTrustNotice.PROXY_INTERCEPTION]）。
+         *
+         * 两者要用户做的事完全不同，所以判定在出错的地方一次做完、顺着失败链往下传，
+         * 而不是让 UI 事后去猜。读不出证书链时为 null，退回笼统提示。
+         */
+        val trustNotice: TransportTrustNotice? =
+            if (tlsFailure) TransportTrustReader.noticeFor(cause) else null
     ) : ProviderError(
         provider,
         message = if (hasSslFailure(cause)) {

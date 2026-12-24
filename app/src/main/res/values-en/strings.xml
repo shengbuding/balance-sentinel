@@ -32,6 +32,10 @@
     <string name="home_query_failed">Query failed</string>
     <string name="home_query_failed_subscription_expired">Subscription expired</string>
     <string name="home_query_failed_subscription_expired_hint">The API key is still valid. Refreshing resumes automatically after renewal.</string>
+    <string name="home_query_failed_pin_rotated">The certificate is DeepSeek’s, but this build does not pin it</string>
+    <string name="home_query_failed_pin_rotated_hint">Their certificate or node changed. Try again without the VPN; if a direct connection also fails, wait for an app update.</string>
+    <string name="home_query_failed_proxy_intercepted">Certificate replaced by a middlebox (usually a VPN or proxy)</string>
+    <string name="home_query_failed_proxy_intercepted_hint">Turn off the Force HTTPS switch in Settings to keep querying</string>
     <string name="home_status_available">Available</string>
     <string name="home_status_insufficient">Unavailable</string>
     <string name="home_service_starting">Starting…</string>

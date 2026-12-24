@@ -14,6 +14,8 @@ import com.balancesentinel.app.data.refresh.RefreshTrigger
 import com.balancesentinel.app.data.refresh.RefreshRuntime
 import com.balancesentinel.app.data.refresh.AuthenticationFailureKind
 import com.balancesentinel.app.data.refresh.authenticationKind
+import com.balancesentinel.app.data.refresh.trustNotice
+import com.balancesentinel.app.data.network.TransportTrustNotice
 import com.balancesentinel.app.data.api.ProviderType
 import com.balancesentinel.app.data.api.ConfigFieldStorage
 import com.balancesentinel.app.data.api.providers.ProviderConfigs
@@ -364,7 +366,8 @@ class HomeViewModel @JvmOverloads constructor(
         dataTimestamp: Long? = null,
         emitSnackbar: Boolean = true,
         cause: Throwable? = null,
-        authFailureKind: AuthenticationFailureKind? = null
+        authFailureKind: AuthenticationFailureKind? = null,
+        trustNotice: TransportTrustNotice? = null
     ) {
         if (isCurrentRefresh(account.id, requestId)) {
             val updated = updateRefreshState(account.id, requestId) { state ->
@@ -373,10 +376,13 @@ class HomeViewModel @JvmOverloads constructor(
                     dataTimestamp = dataTimestamp ?: state.dataTimestamp,
                     stale = true,
                     errorMessage = message,
-                    authFailureKind = authFailureKind
+                    authFailureKind = authFailureKind,
+                    trustNotice = trustNotice
                 )
             }
-            if (updated && emitSnackbar) emitError(account.id, snackbarMessage(account, message, authFailureKind))
+            if (updated && emitSnackbar) {
+                emitError(account.id, snackbarMessage(account, message, authFailureKind, trustNotice))
+            }
         }
         cause?.let {
             Logger.e("HomeViewModel", "refresh failed for ${account.label}", it)
@@ -389,15 +395,24 @@ class HomeViewModel @JvmOverloads constructor(
      * An expired subscription is not a query failure: the key still resolves, the plan lapsed.
      * The card says so in its own row, and the toast must not contradict it with a bare
      * "Subscription expired" in English while the rest of the screen is localised.
+     *
+     * A TLS rejection needs the same treatment for the same reason: "certificate pinning or
+     * proxy" is the app admitting it cannot tell which one it was. Once the peer certificate
+     * says which one it is, the toast must say that and nothing vaguer.
      */
     private fun snackbarMessage(
         account: AccountInfo,
         message: String,
-        authFailureKind: AuthenticationFailureKind?
-    ): String = if (authFailureKind == AuthenticationFailureKind.SUBSCRIPTION_EXPIRED) {
-        "[${account.label}] " + getApplication<Application>().getString(R.string.home_query_failed_subscription_expired)
-    } else {
-        message
+        authFailureKind: AuthenticationFailureKind?,
+        trustNotice: TransportTrustNotice? = null
+    ): String = when {
+        authFailureKind == AuthenticationFailureKind.SUBSCRIPTION_EXPIRED ->
+            "[${account.label}] " + getApplication<Application>().getString(R.string.home_query_failed_subscription_expired)
+        trustNotice == TransportTrustNotice.PIN_ROTATION ->
+            "[${account.label}] " + getApplication<Application>().getString(R.string.home_query_failed_pin_rotated)
+        trustNotice == TransportTrustNotice.PROXY_INTERCEPTION ->
+            "[${account.label}] " + getApplication<Application>().getString(R.string.home_query_failed_proxy_intercepted)
+        else -> message
     }
 
     private fun toBalanceResponse(balance: com.balancesentinel.app.data.api.UnifiedBalance): BalanceResponse =
@@ -434,7 +449,8 @@ class HomeViewModel @JvmOverloads constructor(
                         dataTimestamp = result.dataTimestamp ?: System.currentTimeMillis(),
                         stale = false,
                         errorMessage = null,
-                        authFailureKind = null
+                        authFailureKind = null,
+                        trustNotice = null
                     )
                 }
             }
@@ -445,7 +461,8 @@ class HomeViewModel @JvmOverloads constructor(
                     requestId = requestId,
                     message = message,
                     dataTimestamp = result.dataTimestamp,
-                    authFailureKind = result.failure.authenticationKind()
+                    authFailureKind = result.failure.authenticationKind(),
+                    trustNotice = result.failure.trustNotice()
                 )
             }
             is com.balancesentinel.app.data.refresh.AccountRefreshResult.Stale -> {
@@ -454,7 +471,8 @@ class HomeViewModel @JvmOverloads constructor(
                     requestId = requestId,
                     message = result.failure.message,
                     emitSnackbar = false,
-                    authFailureKind = result.failure.authenticationKind()
+                    authFailureKind = result.failure.authenticationKind(),
+                    trustNotice = result.failure.trustNotice()
                 )
             }
             is com.balancesentinel.app.data.refresh.AccountRefreshResult.Skipped -> {
@@ -492,6 +510,10 @@ class HomeViewModel @JvmOverloads constructor(
      */
     private fun cachedAuthFailureKind(stored: String?): AuthenticationFailureKind? =
         stored?.let { name -> AuthenticationFailureKind.entries.firstOrNull { it.name == name } }
+
+    /** 同 [cachedAuthFailureKind]：缓存里的枚举名可能来自更旧或更新的构建，读不出来就当作没有。 */
+    private fun cachedTrustNotice(stored: String?): TransportTrustNotice? =
+        stored?.let { name -> TransportTrustNotice.entries.firstOrNull { it.name == name } }
 
     /** Project durable cache changes without generating user-facing refresh events. */
     private fun projectBalanceCacheSnapshot(snapshot: BalanceCacheSnapshot) {
@@ -540,6 +562,9 @@ class HomeViewModel @JvmOverloads constructor(
                 val staleKind = cachedAuthFailureKind(
                     failure?.kind ?: entries.firstOrNull { it.stale }?.staleKind
                 )
+                val staleTrustNotice = cachedTrustNotice(
+                    failure?.transportNotice ?: entries.firstOrNull { it.stale }?.transportNotice
+                )
                 states[account.id] = state.copy(
                     isLoading = false,
                     lastSuccessAt = if (staleReason == null) {
@@ -548,7 +573,8 @@ class HomeViewModel @JvmOverloads constructor(
                     dataTimestamp = timestamp,
                     stale = staleReason != null,
                     errorMessage = staleReason?.let { "[${account.label}] $it" },
-                    authFailureKind = staleKind
+                    authFailureKind = staleKind,
+                    trustNotice = staleTrustNotice
                 )
             } else if (failure != null) {
                 accountBalances.remove(account.id)
@@ -557,7 +583,8 @@ class HomeViewModel @JvmOverloads constructor(
                     stale = false,
                     dataTimestamp = null,
                     errorMessage = "[${account.label}] ${failure.reason}",
-                    authFailureKind = cachedAuthFailureKind(failure.kind)
+                    authFailureKind = cachedAuthFailureKind(failure.kind),
+                    trustNotice = cachedTrustNotice(failure.transportNotice)
                 )
             } else {
                 accountBalances.remove(account.id)

@@ -278,6 +278,10 @@ fun AccountBalanceCard(
                     if (refreshState.errorMessage != null) {
                         if (refreshState.subscriptionExpired) {
                             SubscriptionExpiredNotice(MaterialTheme.typography.bodySmall)
+                        } else if (refreshState.certificatePinRotated) {
+                            CertificateRotatedNotice(MaterialTheme.typography.bodySmall)
+                        } else if (refreshState.proxyIntercepted) {
+                            ProxyInterceptionNotice(MaterialTheme.typography.bodySmall)
                         } else {
                             Text(
                                 refreshState.errorMessage,
@@ -320,6 +324,16 @@ fun AccountBalanceCard(
                     ) {
                         if (refreshState.subscriptionExpired) {
                             SubscriptionExpiredNotice(
+                                style = MaterialTheme.typography.bodyMedium,
+                                centered = true
+                            )
+                        } else if (refreshState.certificatePinRotated) {
+                            CertificateRotatedNotice(
+                                style = MaterialTheme.typography.bodyMedium,
+                                centered = true
+                            )
+                        } else if (refreshState.proxyIntercepted) {
+                            ProxyInterceptionNotice(
                                 style = MaterialTheme.typography.bodyMedium,
                                 centered = true
                             )
@@ -396,6 +410,59 @@ fun AccountBalanceCard(
  * the plan lapsed. Paint it as a warning that names the next action instead of the red
  * "query failed" text used for transport and credential errors.
  */
+/**
+ * 上游换了证书：提示语必须说「更新应用」，因为这是唯一有效的动作。
+ * 用户关掉「强制 HTTPS」会把全部账户的证书固定一起拆掉，等于为了一个可以靠更新解决的问题
+ * 去削弱所有账户的防护 —— 所以这里不提那个开关。
+ */
+@Composable
+private fun CertificateRotatedNotice(
+    style: TextStyle,
+    centered: Boolean = false
+) {
+    Column(
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            stringResource(R.string.home_query_failed_pin_rotated),
+            style = style,
+            color = WalletColors.warningText
+        )
+        Text(
+            stringResource(R.string.home_query_failed_pin_rotated_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = WalletColors.warningTextDim
+        )
+    }
+}
+
+/**
+ * 代理插了证书：对端证书的主题与 DeepSeek 毫无关系，说明流量被中间人换过。
+ * 这里的下一步是用户自己的网络选择，所以指向设置里的那个开关。
+ */
+@Composable
+private fun ProxyInterceptionNotice(
+    style: TextStyle,
+    centered: Boolean = false
+) {
+    Column(
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            stringResource(R.string.home_query_failed_proxy_intercepted),
+            style = style,
+            color = WalletColors.warningText
+        )
+        Text(
+            stringResource(R.string.home_query_failed_proxy_intercepted_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = WalletColors.warningTextDim
+        )
+    }
+}
+
 @Composable
 private fun SubscriptionExpiredNotice(
     style: TextStyle,

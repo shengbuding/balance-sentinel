@@ -2,6 +2,7 @@ package com.balancesentinel.app.data.refresh
 
 import com.balancesentinel.app.data.api.UnifiedBalance
 import com.balancesentinel.app.data.model.AccountInfo
+import com.balancesentinel.app.data.network.TransportTrustNotice
 import com.balancesentinel.app.data.repository.ApiKeyManager
 import com.balancesentinel.app.data.credentials.DataCorruptionException
 import com.balancesentinel.app.data.repository.AccountRepository
@@ -47,7 +48,12 @@ sealed interface RefreshFailure {
         override val message: String,
         override val retryable: Boolean = true,
         override val retryAfter: Long? = null,
-        val cause: Throwable? = null
+        val cause: Throwable? = null,
+        /**
+         * TLS 握手被拒时对端证书说明的处境，见 [TransportTrustNotice]。null 表示这次失败
+         * 要么不是 TLS 层，要么证据不足以判定 —— 两种都只给笼统提示，不猜。
+         */
+        val trustNotice: TransportTrustNotice? = null
     ) : RefreshFailure
     data class AuthenticationFailure(
         override val message: String,
@@ -72,6 +78,10 @@ sealed interface RefreshFailure {
 /** The authentication verdict carried by this failure, or null when it is not an auth rejection. */
 fun RefreshFailure.authenticationKind(): AuthenticationFailureKind? =
     (this as? RefreshFailure.AuthenticationFailure)?.kind
+
+/** The certificate verdict carried by this failure, or null when it is not a TLS rejection. */
+fun RefreshFailure.trustNotice(): TransportTrustNotice? =
+    (this as? RefreshFailure.NetworkFailure)?.trustNotice
 
 data class RefreshRequest(
     val accountId: String,

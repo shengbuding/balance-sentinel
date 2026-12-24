@@ -8,6 +8,7 @@ import com.balancesentinel.app.data.api.ProviderType
 import com.balancesentinel.app.data.api.UnifiedBalance
 import com.balancesentinel.app.data.api.balance.ScriptExecutionException
 import com.balancesentinel.app.data.model.AccountInfo
+import com.balancesentinel.app.data.network.TransportTrustNotice
 import kotlinx.coroutines.CancellationException
 
 fun interface BalanceProviderResolver {
@@ -25,12 +26,22 @@ class AccountBalanceRefresher(
     private val clock: () -> Long = System::currentTimeMillis
 ) : AccountBalanceSource {
 
-    private companion object {
+    companion object {
         /**
          * 与 [mapProviderError] 里的普通网络失败区分开。用户报「关了强制 HTTPS 还失败」
          * 时，这条消息能直接说明握手仍被拒，而不是含糊的「网络不好」。
          */
         const val TLS_FAILURE_MESSAGE = "TLS handshake rejected (certificate pinning or proxy)"
+
+        /**
+         * 对端证书属于官方域名却不在固定列表里：上游换了证书，不是用户的问题。
+         * 文案不再把「代理」挂在嘴上，免得用户去关 VPN 白折腾。
+         */
+        const val TLS_PIN_ROTATION_MESSAGE =
+            "DeepSeek certificate chain is not pinned by this build"
+
+        /** 既有握手指纹对不上、又看不出对端是谁时的兜底，保持原文案。 */
+        const val TLS_PROXY_MESSAGE = TLS_FAILURE_MESSAGE
 
         /** Upstream wording used by subscription-backed providers when the plan lapsed. */
         val SUBSCRIPTION_PATTERN = Regex(
@@ -87,7 +98,15 @@ class AccountBalanceRefresher(
         is ProviderError.NetworkError ->
             // TLS 层失败要单独留痕：它和「网络不好」是两回事，用户看提示时必须能分清。
             if (error.tlsFailure) {
-                RefreshFailure.NetworkFailure(TLS_FAILURE_MESSAGE, retryable = true)
+                RefreshFailure.NetworkFailure(
+                    message = when (error.trustNotice) {
+                        TransportTrustNotice.PIN_ROTATION -> TLS_PIN_ROTATION_MESSAGE
+                        TransportTrustNotice.PROXY_INTERCEPTION -> TLS_PROXY_MESSAGE
+                        null -> TLS_FAILURE_MESSAGE
+                    },
+                    retryable = true,
+                    trustNotice = error.trustNotice
+                )
             } else {
                 RefreshFailure.NetworkFailure("Network request failed", retryable = true)
             }
